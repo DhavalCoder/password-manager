@@ -38,9 +38,13 @@ export const MAPPING_LABELS: Record<MappingField, string> = {
 export interface PreparedImport {
   fileName: string;
   rows: ImportRow[];
+  /** Worksheet each row came from (null for CSV/JSON), aligned with `rows`. */
+  sheets: (string | null)[];
   headers: string[];
   mapping: ColumnMapping;
   aiUsed: boolean;
+  /** Use worksheet names as clients (multi-sheet workbooks without a client column). */
+  sheetsAsClients: boolean;
 }
 
 const MAX_ROWS = 5000;
@@ -111,7 +115,27 @@ function flatten(value: unknown, prefix = '', out: ImportRow = {}): ImportRow {
   return out;
 }
 
-async function parseFile(file: File): Promise<ImportRow[]> {
+/**
+ * Copies each merged range's value into every cell it covers. Sheets often
+ * merge one title or password over two logins; without this the second row
+ * would import with those fields empty.
+ */
+function fillMerges(sheet: import('xlsx').WorkSheet, XLSX: typeof import('xlsx')) {
+  for (const range of sheet['!merges'] ?? []) {
+    const source = sheet[XLSX.utils.encode_cell(range.s)];
+    if (!source) continue;
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        if (r !== range.s.r || c !== range.s.c) sheet[XLSX.utils.encode_cell({ r, c })] = { ...source };
+      }
+    }
+  }
+}
+
+interface Parsed { rows: ImportRow[]; sheets: (string | null)[]; sheetCount: number }
+const plain = (rows: ImportRow[]): Parsed => ({ rows, sheets: rows.map(() => null), sheetCount: 0 });
+
+async function parseFile(file: File): Promise<Parsed> {
   const extension = file.name.split('.').pop()?.toLowerCase();
   if (extension === 'json') {
     let parsed: unknown;
@@ -119,20 +143,32 @@ async function parseFile(file: File): Promise<ImportRow[]> {
     const records = Array.isArray(parsed)
       ? parsed
       : Object.values(parsed as object).find((v) => Array.isArray(v) && v.some((r) => r && typeof r === 'object')) ?? [parsed];
-    return (records as unknown[]).filter((r) => r && typeof r === 'object').map((r) => flatten(r));
+    return plain((records as unknown[]).filter((r) => r && typeof r === 'object').map((r) => flatten(r)));
   }
   if (extension === 'xlsx' || extension === 'xls') {
     const XLSX = await import('xlsx');
     const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-    return workbook.SheetNames.flatMap((name) =>
-      tableToRows(XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[name], { header: 1, defval: '' }) as unknown[][]),
-    );
+    const out: Parsed = { rows: [], sheets: [], sheetCount: workbook.SheetNames.length };
+    for (const name of workbook.SheetNames) {
+      const sheet = workbook.Sheets[name];
+      fillMerges(sheet, XLSX);
+      let previous = '';
+      for (const row of tableToRows(XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' }) as unknown[][])) {
+        // A fully merged block yields identical rows: keep one.
+        const key = JSON.stringify(row);
+        if (key === previous) continue;
+        previous = key;
+        out.rows.push(row);
+        out.sheets.push(name);
+      }
+    }
+    return out;
   }
   if (extension === 'csv' || extension === 'tsv' || extension === 'txt') {
     const table = await new Promise<unknown[][]>((resolve, reject) =>
       Papa.parse<unknown[]>(file, { skipEmptyLines: true, complete: (r) => resolve(r.data), error: reject }),
     );
-    return tableToRows(table);
+    return plain(tableToRows(table));
   }
   throw new Error('Choose a CSV, Excel (XLSX/XLS), or JSON file.');
 }
@@ -162,15 +198,64 @@ export function resolveMapping(headers: string[], ai: Partial<Record<string, unk
   return mapping;
 }
 
+// Words that label an item's type ("Login", "API key", "SSH key", "Note"...).
+const TYPE_WORDS = /api|key|ssh|token|cert|secret|note|doc|pass|login|account|web|site|card|wifi|server|database|db/i;
+
+/** Base32 TOTP secret (random, so single-case and nearly always with digits) or an otpauth:// link. */
+function looksLikeTotp(value: string) {
+  if (/^otpauth:\/\//i.test(value)) return true;
+  const compact = value.replace(/[\s-]+/g, '');
+  const singleCase = compact === compact.toUpperCase() || compact === compact.toLowerCase();
+  return singleCase && /^[A-Za-z2-7]{16,}=*$/.test(compact) && (/[2-7]/.test(compact) || compact.length >= 32);
+}
+
+/**
+ * Double-checks a mapping against the actual values, on this device (values
+ * never go to the AI). Columns that don't hold what their field expects are
+ * unmapped, so they land in Notes instead of corrupting items:
+ * - Record type: short labels that name a type ("Login", "API key", "Note").
+ * - TOTP secret: base32 secrets or otpauth:// links.
+ */
+export function checkMappingAgainstValues(mapping: ColumnMapping, rows: ImportRow[]): ColumnMapping {
+  const checked = { ...mapping };
+  const values = (header: string) => rows.map((r) => (r[header] ?? '').trim()).filter(Boolean);
+
+  if (checked.typeColumn) {
+    const v = values(checked.typeColumn);
+    const labels = v.filter((x) => x.length <= 24 && TYPE_WORDS.test(x)).length;
+    if (!v.length || labels / v.length < 0.6) checked.typeColumn = '';
+  }
+  if (checked.totpColumn) {
+    const v = values(checked.totpColumn);
+    const ok = v.filter(looksLikeTotp).length;
+    if (!v.length || ok / v.length < 0.8) checked.totpColumn = '';
+  }
+  return checked;
+}
+
+/** Headers no field uses: their values are kept in Notes as "Header: value". */
+export function unmappedHeaders(headers: string[], mapping: ColumnMapping) {
+  const used = new Set(Object.values(mapping).filter(Boolean));
+  return headers.filter((h) => !used.has(h));
+}
+
 export async function prepareImport(file: File): Promise<PreparedImport> {
-  const rows = (await parseFile(file)).filter((row) => Object.values(row).some((v) => v));
+  const parsed = await parseFile(file);
+  const keep = parsed.rows.map((row) => Object.values(row).some((v) => v));
+  const rows = parsed.rows.filter((_, i) => keep[i]);
+  const sheets = parsed.sheets.filter((_, i) => keep[i]);
   if (!rows.length) throw new Error('No records found. Make sure the file has a header row (e.g. Title, Username, Password).');
   if (rows.length > MAX_ROWS) throw new Error(`This file has ${rows.length} records; the limit is ${MAX_ROWS} per import.`);
   const headers = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
 
   let ai: Record<string, unknown> | null = null;
   try { ai = await getSmartColumnMapping(headers); } catch (err) { console.warn('AI mapping unavailable', err); }
-  return { fileName: file.name, rows, headers, mapping: resolveMapping(headers, ai), aiUsed: ai !== null };
+  const mapping = checkMappingAgainstValues(resolveMapping(headers, ai), rows);
+  return {
+    fileName: file.name, rows, sheets, headers, mapping, aiUsed: ai !== null,
+    // A workbook with one tab per client names its clients by tab.
+    sheetsAsClients: parsed.sheetCount > 1 && !mapping.projectColumn,
+  };
 }
 
 const GROUPS: Record<CredentialType, string> = {
@@ -198,16 +283,21 @@ const hostOf = (url: string) => {
 };
 
 export async function runImport(prepared: PreparedImport, user: User, vaultKey: CryptoKey, onProgress?: (msg: string) => void) {
-  const { rows, mapping } = prepared;
+  const { rows, mapping, sheets, headers, sheetsAsClients } = prepared;
   const pick = (row: ImportRow, field: MappingField) => (mapping[field] ? row[mapping[field]] ?? '' : '');
+  const extras = unmappedHeaders(headers, mapping);
 
-  const records = rows.map((row) => {
+  const records = rows.map((row, index) => {
     let password = pick(row, 'passwordColumn');
     let apiKey = pick(row, 'apiKeyColumn');
     let secretKey = pick(row, 'secretKeyColumn');
     const username = pick(row, 'usernameColumn');
     const url = pick(row, 'urlColumn');
-    const notes = [pick(row, 'notesColumn'), pick(row, 'descriptionColumn')].filter(Boolean).join('\n');
+    const notes = [
+      pick(row, 'notesColumn'),
+      pick(row, 'descriptionColumn'),
+      ...extras.filter((h) => row[h]).map((h) => `${h}: ${row[h]}`),
+    ].filter(Boolean).join('\n');
     const type = classifyRow(pick(row, 'typeColumn'), { password, apiKey, secretKey, username, notes });
     // Sheets often keep every secret in one "value" column; file it under the right field.
     if (password && type === 'api_key' && !apiKey) { apiKey = password; password = ''; }
@@ -215,7 +305,7 @@ export async function runImport(prepared: PreparedImport, user: User, vaultKey: 
     return {
       type,
       category: pick(row, 'categoryColumn').slice(0, 80) || GROUPS[type],
-      project: pick(row, 'projectColumn').slice(0, 80),
+      project: (pick(row, 'projectColumn') || (sheetsAsClients ? sheets[index] ?? '' : '')).slice(0, 80),
       fields: {
         title: pick(row, 'titleColumn') || hostOf(url) || username || 'Imported Record',
         username, password, apiKey, secretKey, url, notes,

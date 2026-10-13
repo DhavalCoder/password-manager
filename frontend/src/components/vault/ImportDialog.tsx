@@ -11,6 +11,7 @@ import {
   classifyRow,
   prepareImport,
   runImport,
+  unmappedHeaders,
 } from '../../lib/importer';
 import { Modal } from '../Modal';
 import { Badge, Button, Notice, Select } from '../ui';
@@ -59,6 +60,9 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
     }
     return counts;
   }, [prepared]);
+
+  const extras = prepared ? unmappedHeaders(prepared.headers, prepared.mapping) : [];
+  const sheetNames = prepared ? [...new Set(prepared.sheets.filter((s): s is string => !!s))] : [];
 
   const hasSecretColumn = !!prepared && ['passwordColumn', 'apiKeyColumn', 'secretKeyColumn', 'notesColumn', 'totpColumn']
     .some((f) => prepared.mapping[f as MappingField]);
@@ -132,6 +136,30 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
               <Badge key={type} tone="blue">{count} × {type.replace('_', ' ')}</Badge>
             ))}
           </div>
+
+          {sheetNames.length > 0 && (prepared.sheetsAsClients || sheetNames.length > 1) && (
+            <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] bg-ink-950/30 p-3.5 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-secure-400"
+                checked={prepared.sheetsAsClients}
+                disabled={!!prepared.mapping.projectColumn}
+                onChange={(e) => setPrepared((p) => (p ? { ...p, sheetsAsClients: e.target.checked } : p))}
+              />
+              <span>
+                <span className="font-medium text-white">Use sheet names as clients</span>
+                <span className="block text-xs text-slate-400">
+                  {prepared.mapping.projectColumn ? 'Off: the Client / project column is used instead.' : sheetNames.join(', ')}
+                </span>
+              </span>
+            </label>
+          )}
+
+          {extras.length > 0 && (
+            <p className="m-0 mb-4 text-xs text-slate-400">
+              Also kept, in each item's Notes: <span className="text-slate-200">{extras.join(', ')}</span>
+            </p>
+          )}
 
           {!hasSecretColumn && <div className="mb-4"><Notice>No password, key, or notes column is selected, so nothing secret will be imported.</Notice></div>}
           {status && <p className="m-0 mb-4 text-sm text-slate-300" role="status">{status}</p>}
