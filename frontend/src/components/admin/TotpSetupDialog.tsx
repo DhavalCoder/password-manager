@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../../lib/supabase';
@@ -7,8 +7,10 @@ import { Modal } from '../Modal';
 import { Button, Field, Notice, Spinner, TextInput } from '../ui';
 
 // Enrollment attempts run one at a time (React may mount the dialog twice in
-// development), so one attempt's cleanup can never remove another's factor.
+// development), and the QR code is reused until it's verified: every new code
+// becomes another identical-looking entry in the visitor's authenticator app.
 let queue: Promise<unknown> = Promise.resolve();
+let current: { id: string; uri: string; secret: string } | null = null;
 
 /** Enroll an authenticator app (TOTP) for step-up verification. */
 export function TotpSetupDialog({ onClose, onEnabled }: { onClose: () => void; onEnabled: () => void }) {
@@ -20,33 +22,37 @@ export function TotpSetupDialog({ onClose, onEnabled }: { onClose: () => void; o
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // The factor this dialog enrolled, until it's verified: removed again if the
-  // dialog closes early so no half-finished enrollment is left on the account.
-  const pending = useRef<string | null>(null);
-
   useEffect(() => {
     let cancelled = false;
     queue = queue.then(async () => {
       if (cancelled) return;
       try {
-        await clearUnverifiedTotp();
-        const { data, error: enrollError } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `VaultGuru ${crypto.randomUUID().slice(0, 8)}` });
-        if (enrollError) throw enrollError;
-        if (cancelled) { await supabase.auth.mfa.unenroll({ factorId: data.id }); return; }
-        pending.current = data.id;
-        setFactorId(data.id);
-        setUri(data.totp.uri);
-        setSecret(data.totp.secret);
+        if (current) {
+          // Still pending on the account? Then show the same code again.
+          const { data } = await supabase.auth.mfa.listFactors();
+          if (!data?.all.some((f) => f.id === current!.id && f.status === 'unverified')) current = null;
+        }
+        if (!current) {
+          await clearUnverifiedTotp(); // leftovers from an earlier visit
+          const { data, error: enrollError } = await supabase.auth.mfa.enroll({
+            factorType: 'totp',
+            issuer: 'VaultGuru',
+            friendlyName: `VaultGuru ${crypto.randomUUID().slice(0, 8)}`,
+          });
+          if (enrollError) throw enrollError;
+          current = { id: data.id, uri: data.totp.uri, secret: data.totp.secret };
+        }
+        if (cancelled) return;
+        setFactorId(current.id);
+        setUri(current.uri);
+        setSecret(current.secret);
       } catch (err) {
         if (!cancelled) setError((err as Error).message || 'Could not start authenticator setup.');
       } finally {
         if (!cancelled) setStep('scan');
       }
     });
-    return () => {
-      cancelled = true;
-      if (pending.current) supabase.auth.mfa.unenroll({ factorId: pending.current });
-    };
+    return () => { cancelled = true; };
   }, []);
 
   const verify = async () => {
@@ -57,7 +63,7 @@ export function TotpSetupDialog({ onClose, onEnabled }: { onClose: () => void; o
       if (challenge.error) throw challenge.error;
       const result = await supabase.auth.mfa.verify({ factorId, challengeId: challenge.data.id, code });
       if (result.error) throw result.error;
-      pending.current = null;
+      current = null;
       setStep('done');
       onEnabled();
     } catch (err) {
@@ -80,7 +86,7 @@ export function TotpSetupDialog({ onClose, onEnabled }: { onClose: () => void; o
         </div>
       ) : (
         <div className="space-y-5">
-          <p className="m-0 text-sm text-slate-300">1. Scan with Google Authenticator, Authy, 1Password or any TOTP app.</p>
+          <p className="m-0 text-sm text-slate-300">1. Scan with Google Authenticator, Authy, 1Password or any TOTP app. It appears as <strong className="text-white">VaultGuru</strong>.</p>
           {uri && (
             <div className="flex justify-center">
               <div className="rounded-xl bg-white p-4"><QRCodeSVG value={uri} size={176} level="M" /></div>
@@ -91,6 +97,7 @@ export function TotpSetupDialog({ onClose, onEnabled }: { onClose: () => void; o
               Can’t scan? Enter this key: <code className="break-all rounded-md bg-ink-950/60 px-2 py-1 font-mono text-secure-300">{secret}</code>
             </p>
           )}
+          <p className="m-0 text-xs text-slate-400">Already scanned a VaultGuru code earlier? This is the same code until you finish, so you don't need to scan again. Delete any older VaultGuru entries from your app.</p>
           <Field label="2. Enter the 6-digit code" error={error || undefined}>
             {(p) => (
               <TextInput {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
