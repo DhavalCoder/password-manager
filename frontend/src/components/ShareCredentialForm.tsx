@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { generateVaultKey, encryptItemData, importPublicKey, encryptWithPublicKey } from '../lib/crypto';
 import { Credential, toSharePayload } from '../lib/vault';
+import { inputBase } from './ui';
 
 export function ShareCredentialForm({ credential, onSuccess }: { credential: Credential, onSuccess: () => void }) {
   const [email, setEmail] = useState('');
@@ -70,24 +71,24 @@ export function ShareCredentialForm({ credential, onSuccess }: { credential: Cre
     }
   };
 
-  const inputClass = "w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-sm backdrop-blur-sm";
-  const labelClass = "text-xs font-medium text-white/70 block mb-1.5";
+  const inputClass = inputBase;
+  const labelClass = 'block mb-1.5 text-sm font-medium text-slate-200';
 
   return (
     <form onSubmit={handleShare} className="space-y-5">
       {error && <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-red-200 text-sm backdrop-blur-md">{error}</div>}
-      {success && <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-200 text-sm backdrop-blur-md">{success}</div>}
+      {success && <div className="p-4 rounded-xl border border-secure-500/30 bg-secure-500/10 text-secure-200 text-sm backdrop-blur-md">{success}</div>}
       
       <div>
         <label className={labelClass}>Share with Email</label>
         <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={inputClass} placeholder="colleague@example.com" />
       </div>
       
-      <p className="text-[10px] text-white/40 leading-relaxed font-mono mt-2">
+      <p className="text-xs text-slate-400 leading-relaxed font-mono mt-2">
         Zero-Knowledge Guarantee: The credential will be encrypted locally with a one-time Item Key, which is then encrypted using the recipient's RSA Public Key.
       </p>
 
-      <button disabled={isLoading} type="submit" className="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white font-medium text-sm transition-all shadow-lg shadow-indigo-500/25 disabled:opacity-50 mt-6 cursor-pointer">
+      <button disabled={isLoading} type="submit" className="w-full py-3.5 rounded-xl bg-secure-400 hover:bg-secure-300 !text-secure-950 text-white font-medium text-sm transition-all shadow-sm shadow-secure-500/20 disabled:opacity-50 mt-6 cursor-pointer">
         {isLoading ? 'Encrypting & Sharing...' : 'Securely Share'}
       </button>
     </form>

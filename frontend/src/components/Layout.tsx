@@ -1,90 +1,170 @@
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Activity, Briefcase, Folder, Inbox, KeyRound, Lock, LogOut, Menu, Settings, Shield, ShieldCheck, UserPlus, Users, X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Shield, Key, Users, Folder, Briefcase, Activity, LogOut, Inbox, Lock, ShieldAlert, Settings, UserPlus } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { VaultGate } from './VaultGate';
 
-const navItems = [
-  { path: '/', label: 'Vault', icon: Key },
-  { path: '/inbox', label: 'Inbox', icon: Inbox },
-  { path: '/vaults', label: 'Teams', icon: Users },
-  { path: '/categories', label: 'Categories', icon: Folder },
-  { path: '/clients', label: 'Clients', icon: Briefcase },
-  { path: '/users', label: 'Members', icon: UserPlus },
-  { path: '/security', label: 'Security Scan', icon: ShieldAlert },
-  { path: '/logs', label: 'Activity Logs', icon: Activity },
-  { path: '/settings', label: 'Settings', icon: Settings },
+interface NavItem { path: string; label: string; icon: LucideIcon }
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  { label: 'Vault', items: [
+    { path: '/', label: 'All items', icon: KeyRound },
+    { path: '/inbox', label: 'Inbox', icon: Inbox },
+    { path: '/security', label: 'Security scan', icon: ShieldCheck },
+  ] },
+  { label: 'Organize', items: [
+    { path: '/clients', label: 'Clients', icon: Briefcase },
+    { path: '/categories', label: 'Categories', icon: Folder },
+  ] },
+  { label: 'Team', items: [
+    { path: '/vaults', label: 'Teams', icon: Users },
+    { path: '/users', label: 'Invite people', icon: UserPlus },
+    { path: '/logs', label: 'Activity', icon: Activity },
+  ] },
+  { label: 'Account', items: [
+    { path: '/settings', label: 'Settings', icon: Settings },
+  ] },
 ];
 
-const footerButton = 'w-full flex items-center justify-center md:justify-start gap-3 px-4 py-3 bg-transparent border-none font-display uppercase tracking-widest text-[10px] text-white/40 rounded-lg transition-colors cursor-pointer';
+// Mobile bottom bar: at most 5 destinations (UI UX Pro Max navigation rule).
+const MOBILE_PRIMARY: NavItem[] = [
+  { path: '/', label: 'Vault', icon: KeyRound },
+  { path: '/clients', label: 'Clients', icon: Briefcase },
+  { path: '/vaults', label: 'Teams', icon: Users },
+  { path: '/inbox', label: 'Inbox', icon: Inbox },
+];
+
+function SideLink({ item }: { item: NavItem }) {
+  return (
+    <NavLink
+      to={item.path}
+      end={item.path === '/'}
+      className={({ isActive }) =>
+        `group flex items-center gap-3 rounded-lg px-3 h-10 text-sm font-medium no-underline transition-colors duration-150 ${
+          isActive ? 'bg-secure-400/10 text-white' : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <item.icon size={17} className={isActive ? 'text-secure-300' : 'text-slate-500 group-hover:text-slate-300'} aria-hidden="true" />
+          {item.label}
+        </>
+      )}
+    </NavLink>
+  );
+}
 
 export function Layout() {
   const { logout, lock, user, isUnlocked } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Close the mobile sheet whenever the route changes.
+  useEffect(() => { setMoreOpen(false); }, [location.pathname]);
+
+  const signOut = async () => { await logout(); navigate('/login'); };
 
   return (
-    <div className="min-h-screen text-[#f4f3ef] font-sans selection:bg-white/20 flex flex-col md:flex-row relative z-0 pb-20 md:pb-0">
-      <motion.nav
-        initial={{ x: -100, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        aria-label="Main"
-        className="w-full md:w-64 m-0 md:m-4 md:rounded-3xl border-t md:border border-white/20 bg-[#0b0b10]/90 md:bg-white/10 backdrop-blur-xl md:shadow-2xl flex md:flex-col h-auto md:h-[calc(100vh-2rem)] fixed md:sticky bottom-0 md:top-4 shrink-0 z-40"
-      >
-        <div className="hidden md:block p-8 pb-8">
-          <NavLink to="/" className="text-2xl font-serif tracking-wide text-white no-underline flex items-center gap-3">
-            <Shield size={24} /> VaultGuru<span className="text-white/40">.</span>
+    <div className="min-h-screen bg-ink-900 text-slate-100">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-trust/25 to-transparent" />
+
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/[0.06] bg-ink-950/60 backdrop-blur-xl lg:flex">
+        <div className="flex h-16 items-center px-5">
+          <NavLink to="/" className="flex items-center gap-2.5 text-white no-underline font-semibold tracking-tight">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-secure-400 text-secure-950" aria-hidden="true"><Shield size={17} strokeWidth={2.5} /></span>
+            VaultGuru
           </NavLink>
         </div>
+        <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="mt-5 first:mt-2">
+              <p className="m-0 mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{group.label}</p>
+              <div className="space-y-0.5">{group.items.map((item) => <SideLink key={item.path} item={item} />)}</div>
+            </div>
+          ))}
+        </nav>
+        <div className="border-t border-white/[0.06] p-3">
+          {user?.email && <p className="m-0 truncate px-3 pb-2 text-xs text-slate-400" title={user.email}>{user.email}</p>}
+          {isUnlocked && (
+            <button onClick={lock} className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-300 hover:bg-white/[0.05] hover:text-white cursor-pointer">
+              <Lock size={17} aria-hidden="true" /> Lock vault
+            </button>
+          )}
+          <button onClick={signOut} className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-300 hover:bg-red-500/10 hover:text-red-300 cursor-pointer">
+            <LogOut size={17} aria-hidden="true" /> Sign out
+          </button>
+        </div>
+      </aside>
 
-        <div className="flex md:flex-col gap-1 px-2 md:px-4 flex-1 items-center md:items-stretch py-2 md:py-0 w-full overflow-x-auto md:overflow-y-auto hide-scrollbar">
-          {navItems.map((item) => (
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-white/[0.06] bg-ink-900/85 px-4 backdrop-blur-xl lg:hidden">
+        <NavLink to="/" className="flex items-center gap-2 text-white no-underline font-semibold">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-secure-400 text-secure-950" aria-hidden="true"><Shield size={15} strokeWidth={2.5} /></span>
+          VaultGuru
+        </NavLink>
+        {isUnlocked && (
+          <button onClick={lock} aria-label="Lock vault" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-white/[0.06] cursor-pointer">
+            <Lock size={18} />
+          </button>
+        )}
+      </header>
+
+      <main className="relative px-4 pb-28 pt-6 sm:px-6 lg:ml-64 lg:px-10 lg:pb-12 lg:pt-10">
+        <div className="mx-auto max-w-6xl">
+          <VaultGate>
+            <Outlet />
+          </VaultGate>
+        </div>
+      </main>
+
+      {/* Mobile bottom navigation */}
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.06] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+        <div className="grid grid-cols-5">
+          {MOBILE_PRIMARY.map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
               end={item.path === '/'}
-              className={({ isActive }) =>
-                `flex flex-col md:flex-row items-center gap-1 md:gap-4 px-3 md:px-4 py-2 md:py-3 rounded-lg font-display uppercase tracking-widest text-[8px] md:text-[10px] transition-all duration-200 min-w-fit no-underline ${
-                  isActive ? 'bg-white/10 text-white' : 'text-white/40 hover:text-white hover:bg-white/5'
-                }`
-              }
+              className={({ isActive }) => `flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium no-underline ${isActive ? 'text-secure-300' : 'text-slate-400'}`}
             >
-              <item.icon size={18} className="md:w-4 md:h-4" />
-              <span className="whitespace-nowrap">{item.label}</span>
+              <item.icon size={20} aria-hidden="true" />
+              {item.label}
             </NavLink>
           ))}
-        </div>
-
-        <div className="hidden md:block p-4 border-t border-white/10 space-y-1">
-          {user?.email && <p className="text-white/40 text-xs truncate px-4 pb-2 m-0" title={user.email}>{user.email}</p>}
-          {isUnlocked && (
-            <button onClick={lock} className={`${footerButton} hover:text-white hover:bg-white/5`}>
-              <Lock size={16} /> Lock Vault
-            </button>
-          )}
           <button
-            onClick={async () => { await logout(); navigate('/login'); }}
-            className={`${footerButton} hover:text-red-400 hover:bg-red-500/10`}
+            onClick={() => setMoreOpen(true)}
+            aria-expanded={moreOpen}
+            className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400 cursor-pointer"
           >
-            <LogOut size={16} /> Sign Out
+            <Menu size={20} aria-hidden="true" /> More
           </button>
         </div>
-      </motion.nav>
+      </nav>
 
-      {/* Mobile top bar: lock / sign out are otherwise unreachable on small screens. */}
-      <div className="md:hidden flex items-center justify-between px-4 pt-4">
-        <span className="font-serif text-xl text-white flex items-center gap-2"><Shield size={18} /> VaultGuru</span>
-        <div className="flex gap-1">
-          {isUnlocked && <button onClick={lock} aria-label="Lock vault" className="p-2 text-white/60 bg-transparent border-none cursor-pointer"><Lock size={18} /></button>}
-          <button onClick={async () => { await logout(); navigate('/login'); }} aria-label="Sign out" className="p-2 text-white/60 bg-transparent border-none cursor-pointer"><LogOut size={18} /></button>
+      {/* Mobile "More" sheet */}
+      {moreOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="More navigation">
+          <button aria-label="Close menu" onClick={() => setMoreOpen(false)} className="absolute inset-0 bg-ink-950/70 backdrop-blur-sm cursor-pointer" />
+          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl border-t border-white/10 bg-ink-800 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <div className="mb-2 flex items-center justify-between px-2">
+              <p className="m-0 truncate text-sm text-slate-400">{user?.email}</p>
+              <button onClick={() => setMoreOpen(false)} aria-label="Close menu" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-white/[0.06] cursor-pointer"><X size={18} /></button>
+            </div>
+            <div className="grid grid-cols-1 gap-0.5">
+              {NAV_GROUPS.flatMap((g) => g.items).filter((i) => !MOBILE_PRIMARY.some((p) => p.path === i.path)).map((item) => <SideLink key={item.path} item={item} />)}
+              <button onClick={signOut} className="mt-2 flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-300 hover:bg-red-500/10 cursor-pointer">
+                <LogOut size={17} aria-hidden="true" /> Sign out
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
-
-      <main className="flex-1 min-w-0 relative z-0 p-4 md:p-12 max-w-[1400px]">
-        <VaultGate>
-          <Outlet />
-        </VaultGate>
-      </main>
+      )}
     </div>
   );
 }

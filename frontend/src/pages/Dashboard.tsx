@@ -12,6 +12,7 @@ import { ShareDialog } from '../components/vault/ShareDialog';
 import { ImportDialog } from '../components/vault/ImportDialog';
 import { DeleteVaultDialog, ExportDialog } from '../components/vault/VaultDialogs';
 import { HistoryDialog } from '../components/vault/HistoryDialog';
+import { Button, EmptyState, PageHeader, Skeleton, inputBase } from '../components/ui';
 import { NamedItem, isMissingTable, loadNamed } from '../lib/taxonomy';
 
 type ViewMode = 'all' | 'favorites' | 'trash';
@@ -30,7 +31,6 @@ const ITEMS_PER_PAGE = 12;
 /** URL value for the "no category" filter. */
 const NONE = 'none';
 
-const pillButton = 'border border-white/20 hover:border-white/60 px-4 py-2 rounded-full text-xs font-display uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer bg-transparent text-white/60 hover:text-white';
 
 export default function Dashboard() {
   const { user, vaultKey } = useAuth();
@@ -97,7 +97,7 @@ export default function Dashboard() {
       toast((t) => (
         <span className="flex items-center gap-3">
           Moved to Trash
-          <button className="text-indigo-300 underline bg-transparent border-none cursor-pointer" onClick={() => { toast.dismiss(t.id); restore(c); }}>Undo</button>
+          <button className="text-secure-300 underline bg-transparent border-none cursor-pointer" onClick={() => { toast.dismiss(t.id); restore(c); }}>Undo</button>
         </span>
       ));
     }
@@ -180,60 +180,54 @@ export default function Dashboard() {
 
   return (
     <div className="w-full">
-      <header className="mb-8 border-b border-white/10 pb-6">
-        <div className="flex justify-between items-end flex-wrap gap-4">
-          <div>
-            <span className="text-white/50 tracking-[0.2em] text-[10px] uppercase font-display block">Secure Repository</span>
-            <div className="flex items-center gap-3">
-              {filterTitle && (
-                <button onClick={() => openCategory(null)} className="text-white/50 hover:text-white bg-transparent border-none cursor-pointer p-0" aria-label="Back to all items"><ArrowLeft size={18} /></button>
-              )}
-              <h2 className="text-4xl font-serif bg-gradient-to-r from-blue-400 to-purple-400 text-transparent bg-clip-text m-0">
-                {filterTitle ?? 'Vault'}
-              </h2>
-              {filterClient && <Briefcase size={20} className="text-white/40" aria-label="Client" />}
-            </div>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <button onClick={() => setDialog({ kind: 'import' })} className={pillButton}><Upload size={12} /> Import</button>
-            <button onClick={() => setDialog({ kind: 'export' })} className={pillButton}><Download size={12} /> Export</button>
-            <button onClick={() => setDialog({ kind: 'add' })} className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-400 hover:to-pink-400 border-none px-6 py-3 rounded-full text-xs font-display uppercase tracking-widest transition-all text-white flex items-center gap-2 cursor-pointer shadow-lg">
-              <Plus size={14} /> New Item
-            </button>
-          </div>
-        </div>
+      {filterTitle && (
+        <button onClick={() => openCategory(null)} className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white cursor-pointer">
+          <ArrowLeft size={16} aria-hidden="true" /> All items
+        </button>
+      )}
+      <PageHeader
+        eyebrow={filterClient ? 'Client' : filterCategory ? 'Category' : 'Your vault'}
+        title={filterTitle ?? 'All items'}
+        icon={filterClient ? Briefcase : filterCategory ? Folder : undefined}
+        actions={
+          <>
+            <Button icon={Upload} onClick={() => setDialog({ kind: 'import' })}>Import</Button>
+            <Button icon={Download} onClick={() => setDialog({ kind: 'export' })}>Export</Button>
+            <Button variant="primary" icon={Plus} onClick={() => setDialog({ kind: 'add' })}>New item</Button>
+          </>
+        }
+      />
 
-        <div className="mt-6 flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
-          <label className="relative w-full max-w-md">
-            <Search size={14} className="absolute left-0 top-1/2 -translate-y-1/2 text-white/30" />
-            <span className="sr-only">Search vault</span>
-            <input
-              type="search"
-              placeholder="Search titles, usernames, URLs, notes..."
-              value={searchQuery}
-              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-              className="w-full bg-transparent border-0 border-b border-white/20 pl-6 pr-0 py-2 text-white focus:outline-none focus:border-white transition-colors text-sm placeholder:text-white/30"
-            />
-          </label>
-          <div className="flex bg-white/5 rounded-full p-1 border border-white/10 shrink-0 self-start" role="tablist">
-            {([
-              ['all', 'All', null],
-              ['favorites', 'Favorites', <Star key="s" size={10} />],
-              ['trash', `Trash${trashCount ? ` (${trashCount})` : ''}`, <Trash2 key="t" size={10} />],
-            ] as const).map(([mode, label, icon]) => (
-              <button
-                key={mode}
-                role="tab"
-                aria-selected={viewMode === mode}
-                onClick={() => changeView(mode)}
-                className={`px-4 py-1.5 rounded-full text-xs font-display uppercase tracking-widest transition-colors border-none cursor-pointer flex items-center gap-1 ${viewMode === mode ? (mode === 'trash' ? 'bg-red-500/20 text-red-300' : 'bg-white/20 text-white') : 'bg-transparent text-white/50 hover:text-white/80'}`}
-              >
-                {icon}{label}
-              </button>
-            ))}
-          </div>
+      <div className="mb-8 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <label className="relative block w-full md:max-w-md">
+          <span className="sr-only">Search vault</span>
+          <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search titles, usernames, URLs, notes, clients..."
+            value={searchQuery}
+            onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+            className={`${inputBase} pl-10`}
+          />
+        </label>
+        <div className="flex shrink-0 self-start rounded-xl border border-white/10 bg-ink-950/40 p-1" role="tablist" aria-label="Filter items">
+          {([
+            ['all', 'All', null],
+            ['favorites', 'Favorites', <Star key="s" size={14} aria-hidden="true" />],
+            ['trash', `Trash${trashCount ? ` (${trashCount})` : ''}`, <Trash2 key="t" size={14} aria-hidden="true" />],
+          ] as const).map(([mode, label, icon]) => (
+            <button
+              key={mode}
+              role="tab"
+              aria-selected={viewMode === mode}
+              onClick={() => changeView(mode)}
+              className={`flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 cursor-pointer ${viewMode === mode ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              {icon}{label}
+            </button>
+          ))}
         </div>
-      </header>
+      </div>
 
       {taxonomyMissing && (
         <p className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-sm">
@@ -243,82 +237,84 @@ export default function Dashboard() {
 
       {showOverview && (
         <>
-          <section className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10" aria-label="Vault summary">
+          <section className="mb-10 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Vault summary">
             {[
-              { label: 'Items', value: stats.total, icon: Key, color: 'text-blue-400' },
-              { label: 'API Keys & Tokens', value: stats.keys, icon: KeyRound, color: 'text-amber-400' },
-              { label: 'Secure Notes', value: stats.notes, icon: FileText, color: 'text-purple-400' },
-              { label: 'Shared with Me', value: sharedWithMe, icon: Share2, color: 'text-cyan-400', onClick: () => navigate('/inbox') },
+              { label: 'Items', value: stats.total, icon: Key },
+              { label: 'API keys & tokens', value: stats.keys, icon: KeyRound },
+              { label: 'Secure notes', value: stats.notes, icon: FileText },
+              { label: 'Shared with me', value: sharedWithMe, icon: Share2, onClick: () => navigate('/inbox') },
             ].map((s) => (
               <button
                 key={s.label}
                 onClick={s.onClick}
                 disabled={!s.onClick}
-                className="text-left border border-white/15 p-5 bg-white/[0.07] rounded-3xl flex flex-col justify-between gap-3 enabled:hover:bg-white/[0.12] enabled:cursor-pointer disabled:cursor-default transition-colors"
+                className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-ink-750/70 p-5 text-left transition-colors duration-200 enabled:cursor-pointer enabled:hover:border-white/20 disabled:cursor-default"
               >
-                <span className="flex justify-between items-start w-full">
-                  <span className="text-white/60 text-[10px] uppercase tracking-[0.2em] font-display">{s.label}</span>
-                  <s.icon size={18} className={s.color} />
+                <span className="flex w-full items-center justify-between">
+                  <span className="text-sm text-slate-400">{s.label}</span>
+                  <s.icon size={18} className="text-secure-300" aria-hidden="true" />
                 </span>
-                <span className={`text-4xl font-serif font-bold ${s.color}`}>{s.value}</span>
+                <span className="text-3xl font-bold tabular-nums text-white">{s.value}</span>
               </button>
             ))}
           </section>
 
           {categoryTiles.length > 0 && (
             <section className="mb-10">
-              <h3 className="text-white/40 font-display text-[10px] uppercase tracking-[0.2em] mb-4">Categories</h3>
+              <h2 className="m-0 mb-3 text-sm font-semibold text-slate-300">Categories</h2>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                 {categoryTiles.map(({ id, name, count }) => (
                   <button
                     key={id}
                     onClick={() => openCategory(id)}
-                    className="text-left p-5 border border-white/15 bg-white/5 hover:bg-white/10 rounded-3xl cursor-pointer transition-colors flex flex-col justify-between gap-4 min-h-[120px]"
+                    className="flex min-h-[112px] flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-ink-750/50 p-4 text-left transition-colors duration-200 hover:border-white/20 hover:bg-ink-750 cursor-pointer"
                   >
                     <span className="flex justify-between items-start w-full">
-                      <span className="p-2.5 bg-indigo-500/20 rounded-2xl"><Folder size={20} className="text-indigo-400" /></span>
-                      <span className="text-white/40 text-xs font-mono">{count} item{count === 1 ? '' : 's'}</span>
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-secure-400/10"><Folder size={18} className="text-secure-300" aria-hidden="true" /></span>
+                      <span className="text-slate-400 text-xs font-mono">{count} item{count === 1 ? '' : 's'}</span>
                     </span>
-                    <span className="font-serif text-xl font-bold text-white tracking-tight [overflow-wrap:anywhere]">{name}</span>
+                    <span className="text-base font-semibold text-white [overflow-wrap:anywhere]">{name}</span>
                   </button>
                 ))}
               </div>
             </section>
           )}
 
-          {active.length > 0 && <h3 className="text-white/40 font-display text-[10px] uppercase tracking-[0.2em] mb-4">All Items</h3>}
+          {active.length > 0 && <h2 className="m-0 mb-3 text-sm font-semibold text-slate-300">All items</h2>}
         </>
       )}
 
       {viewMode === 'trash' && trashCount > 0 && (
         <div className="flex justify-between items-center mb-6 p-4 rounded-2xl border border-red-500/20 bg-red-500/5">
-          <span className="text-white/60 text-sm">Items in Trash can be restored until you delete them.</span>
-          <button onClick={emptyTrash} className="text-red-300 hover:text-red-200 text-xs uppercase tracking-widest font-display bg-transparent border-none cursor-pointer">Empty Trash</button>
+          <span className="text-slate-300 text-sm">Items in Trash can be restored until you delete them.</span>
+          <Button size="sm" variant="ghost" className="!text-red-300 hover:!bg-red-500/10" onClick={emptyTrash}>Empty trash</Button>
         </div>
       )}
 
       {loading ? (
-        <p className="text-white/40 font-serif italic text-xl">Decrypting your vault...</p>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Decrypting your vault">
+          {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-52" />)}
+        </div>
       ) : displayed.length === 0 ? (
-        <div className="text-center py-16 border border-dashed border-white/15 rounded-3xl">
-          <p className="text-white/50 font-serif text-xl mb-4">
-            {searchQuery
-              ? `No items match "${searchQuery}".`
-              : viewMode === 'trash'
-                ? 'Trash is empty.'
-                : viewMode === 'favorites'
-                  ? 'No favorites yet. Star an item to pin it here.'
-                  : filterTitle
-                    ? `No items in "${filterTitle}".`
-                    : 'Your vault is empty.'}
-          </p>
-          {viewMode === 'all' && !searchQuery && !filterTitle && (
-            <div className="flex gap-3 justify-center">
-              <button onClick={() => setDialog({ kind: 'add' })} className={pillButton}><Plus size={12} /> Add an item</button>
-              <button onClick={() => setDialog({ kind: 'import' })} className={pillButton}><Upload size={12} /> Import a file</button>
+        <EmptyState
+          icon={searchQuery ? Search : viewMode === 'trash' ? Trash2 : viewMode === 'favorites' ? Star : KeyRound}
+          title={searchQuery
+            ? `No items match "${searchQuery}"`
+            : viewMode === 'trash'
+              ? 'Trash is empty'
+              : viewMode === 'favorites'
+                ? 'No favorites yet'
+                : filterTitle
+                  ? `No items in "${filterTitle}"`
+                  : 'Your vault is empty'}
+          description={viewMode === 'favorites' ? 'Star an item to pin it here.' : !searchQuery && viewMode === 'all' && !filterTitle ? 'Add your first login, or import a spreadsheet from another password manager.' : undefined}
+          action={viewMode === 'all' && !searchQuery && !filterTitle && (
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="primary" icon={Plus} onClick={() => setDialog({ kind: 'add' })}>Add an item</Button>
+              <Button icon={Upload} onClick={() => setDialog({ kind: 'import' })}>Import a file</Button>
             </div>
           )}
-        </div>
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {paged.map((c) => (
@@ -340,14 +336,14 @@ export default function Dashboard() {
 
       {totalPages > 1 && (
         <nav className="mt-10 pt-6 border-t border-white/10 flex items-center justify-center gap-6" aria-label="Pagination">
-          <button onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1} className={`${pillButton} disabled:opacity-30 disabled:cursor-not-allowed`}>Previous</button>
-          <span className="text-white/40 font-display text-xs tracking-widest uppercase">Page {currentPage} of {totalPages}</span>
-          <button onClick={() => setPage(currentPage + 1)} disabled={currentPage === totalPages} className={`${pillButton} disabled:opacity-30 disabled:cursor-not-allowed`}>Next</button>
+          <Button size="sm" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1}>Previous</Button>
+          <span className="text-sm text-slate-400 tabular-nums">Page {currentPage} of {totalPages}</span>
+          <Button size="sm" onClick={() => setPage(currentPage + 1)} disabled={currentPage === totalPages}>Next</Button>
         </nav>
       )}
 
       <div className="mt-16 pt-6 border-t border-white/5 flex justify-end">
-        <button onClick={() => setDialog({ kind: 'deleteVault' })} className="text-red-400/60 hover:text-red-400 text-[10px] uppercase tracking-widest font-display bg-transparent border-none cursor-pointer flex items-center gap-2">
+        <button onClick={() => setDialog({ kind: 'deleteVault' })} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-red-300 hover:bg-red-500/10 cursor-pointer">
           <Trash2 size={12} /> Delete entire vault
         </button>
       </div>
@@ -368,10 +364,10 @@ export default function Dashboard() {
       )}
       {dialog?.kind === 'erase' && (
         <Modal title="Delete forever?" onClose={closeDialog} size="sm" tone="danger">
-          <p className="text-white/60 text-sm mb-6">"{dialog.credential.title}" will be permanently deleted. This cannot be undone.</p>
+          <p className="text-slate-300 text-sm mb-6">"{dialog.credential.title}" will be permanently deleted. This cannot be undone.</p>
           <div className="flex gap-3">
-            <button onClick={closeDialog} className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-white text-xs uppercase tracking-widest font-display border-none cursor-pointer">Cancel</button>
-            <button onClick={() => erase(dialog.credential)} className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 rounded-xl text-white text-xs uppercase tracking-widest font-display border-none cursor-pointer">Delete</button>
+            <button onClick={closeDialog} className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-white text-xs uppercase tracking-widest border-none cursor-pointer">Cancel</button>
+            <button onClick={() => erase(dialog.credential)} className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 rounded-xl text-white text-xs uppercase tracking-widest border-none cursor-pointer">Delete</button>
           </div>
         </Modal>
       )}

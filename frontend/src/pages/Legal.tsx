@@ -3,15 +3,15 @@ import { ArrowLeft, Shield } from 'lucide-react';
 
 export default function Legal() {
   return (
-    <div className="min-h-screen bg-[#030303] text-white font-sans selection:bg-indigo-500/30">
+    <div className="min-h-screen bg-ink-900 text-white font-sans selection:bg-secure-400/30">
       
       {/* Navigation */}
       <nav className="flex items-center justify-between p-6 max-w-7xl mx-auto border-b border-white/10">
         <a href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-          <Shield className="text-indigo-500" size={24} />
-          <span className="text-lg font-serif font-bold tracking-tight">VaultGuru<span className="text-indigo-500">.</span></span>
+          <Shield className="text-secure-400" size={24} />
+          <span className="text-lg font-bold tracking-tight">VaultGuru<span className="text-secure-400">.</span></span>
         </a>
-        <a href="/" className="inline-flex items-center gap-2 text-white/40 hover:text-white transition-colors font-display uppercase tracking-widest text-[10px]">
+        <a href="/" className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors text-xs font-medium">
           <ArrowLeft size={12} /> Back to Home
         </a>
       </nav>
@@ -19,15 +19,15 @@ export default function Legal() {
       <div className="max-w-3xl mx-auto px-6 py-16 space-y-16">
         
         <section>
-          <h1 className="text-4xl font-serif font-bold mb-8">Legal & Privacy Center</h1>
-          <p className="text-white/60 leading-relaxed text-lg mb-8">
+          <h1 className="text-4xl font-bold mb-8">Legal & Privacy Center</h1>
+          <p className="text-slate-300 leading-relaxed text-lg mb-8">
             At VaultGuru, we believe privacy is a fundamental human right. Our zero-knowledge architecture means we could not read your data even if we were legally forced to.
           </p>
         </section>
 
         <section>
-          <h2 className="text-2xl font-serif font-bold mb-4">Terms of Service</h2>
-          <div className="prose prose-invert prose-p:text-white/60 prose-h3:text-white/90">
+          <h2 className="text-2xl font-bold mb-4">Terms of Service</h2>
+          <div className="prose prose-invert prose-p:text-slate-300 prose-h3:text-white/90">
             <p>Last updated: October 2026</p>
             <h3>1. Acceptance of Terms</h3>
             <p>By accessing and using VaultGuru, you agree to be bound by these Terms of Service. If you do not agree to these terms, please do not use our service.</p>
@@ -39,8 +39,8 @@ export default function Legal() {
         </section>
 
         <section>
-          <h2 className="text-2xl font-serif font-bold mb-4">Privacy Policy & Cookie Consent</h2>
-          <div className="prose prose-invert prose-p:text-white/60 prose-h3:text-white/90">
+          <h2 className="text-2xl font-bold mb-4">Privacy Policy & Cookie Consent</h2>
+          <div className="prose prose-invert prose-p:text-slate-300 prose-h3:text-white/90">
             <p>Last updated: October 2026</p>
             <h3>1. What we collect</h3>
             <p>We collect your email address for authentication and communication purposes. We collect cryptographic blobs (ciphertexts) representing your passwords, which are mathematically unreadable by us.</p>
@@ -52,8 +52,8 @@ export default function Legal() {
         </section>
 
         <section>
-          <h2 className="text-2xl font-serif font-bold mb-4">GDPR & Data Export</h2>
-          <div className="prose prose-invert prose-p:text-white/60 prose-h3:text-white/90">
+          <h2 className="text-2xl font-bold mb-4">GDPR & Data Export</h2>
+          <div className="prose prose-invert prose-p:text-slate-300 prose-h3:text-white/90">
             <p>Under GDPR and DPDP, you have the right to data portability and the "Right to be Forgotten".</p>
             <ul>
               <li><strong>Export:</strong> You can export your entire decrypted vault as a CSV file directly from your Dashboard at any time.</li>
@@ -63,15 +63,15 @@ export default function Legal() {
         </section>
 
         <section>
-          <h2 className="text-2xl font-serif font-bold mb-4">Responsible Disclosure (security.txt)</h2>
-          <div className="bg-white/5 border border-white/10 p-6 rounded-2xl font-mono text-sm text-white/70 whitespace-pre">
+          <h2 className="text-2xl font-bold mb-4">Responsible Disclosure (security.txt)</h2>
+          <div className="bg-white/5 border border-white/10 p-6 rounded-2xl font-mono text-sm text-slate-300 whitespace-pre">
 {`Contact: mailto:security@vaultguru.app
 Expires: 2027-10-07T00:00:00.000Z
 Encryption: https://vaultguru.app/pgp-key.txt
 Acknowledgments: https://vaultguru.app/hall-of-fame
 Preferred-Languages: en`}
           </div>
-          <p className="text-white/60 mt-4 text-sm">
+          <p className="text-slate-300 mt-4 text-sm">
             If you find a security vulnerability, please contact us immediately. We operate a bug bounty program for critical vulnerabilities regarding our cryptographic implementation.
           </p>
         </section>

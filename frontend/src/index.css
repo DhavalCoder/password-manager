@@ -73,3 +73,16 @@
     scrollbar-width: none;
   }
 }
+
+/* Native <dialog> entry animation (Modal.tsx). */
+@media (prefers-reduced-motion: no-preference) {
+  .vg-dialog[open] {
+    transition: opacity 180ms ease-out, translate 180ms ease-out;
+  }
+  @starting-style {
+    .vg-dialog[open] {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+}

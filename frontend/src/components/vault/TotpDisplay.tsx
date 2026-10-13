@@ -24,7 +24,7 @@ export function TotpDisplay({ secret, onCopy }: { secret: string; onCopy?: (code
     return () => clearInterval(interval);
   }, [totp]);
 
-  if (!totp) return <span className="text-white/30 text-xs font-mono">Invalid authenticator secret</span>;
+  if (!totp) return <span className="text-slate-400 text-xs font-mono">Invalid authenticator secret</span>;
 
   const code = totp.generate({ timestamp: now });
   const remaining = totp.period - (Math.floor(now / 1000) % totp.period);
@@ -37,9 +37,9 @@ export function TotpDisplay({ secret, onCopy }: { secret: string; onCopy?: (code
       title="Copy code"
       className="flex items-center gap-3 bg-transparent border-none p-0 cursor-pointer"
     >
-      <span className="text-2xl font-mono tracking-[0.2em] text-indigo-400 font-bold">{code.slice(0, 3)} {code.slice(3)}</span>
+      <span className="text-2xl font-mono tracking-[0.2em] text-secure-400 font-bold">{code.slice(0, 3)} {code.slice(3)}</span>
       <span className="w-4 h-4 rounded-full relative" style={{ background: `conic-gradient(#818cf8 ${progress}%, transparent ${progress}%)` }} aria-label={`${remaining}s left`}>
-        <span className="absolute inset-[2px] bg-[#0a0a0a] rounded-full" />
+        <span className="absolute inset-[2px] bg-ink-800 rounded-full" />
       </span>
     </button>
   );

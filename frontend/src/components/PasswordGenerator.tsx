@@ -38,7 +38,7 @@ export function PasswordGenerator({ onGenerate }: PasswordGeneratorProps) {
   return (
     <div className="mt-3 p-4 rounded-xl border border-white/10 bg-white/5 space-y-3">
       <div className="flex items-center gap-3">
-        <label htmlFor="gen-length" className="text-xs text-white/60 shrink-0">Length {options.length}</label>
+        <label htmlFor="gen-length" className="text-xs text-slate-300 shrink-0">Length {options.length}</label>
         <input
           id="gen-length"
           type="range"
@@ -46,24 +46,24 @@ export function PasswordGenerator({ onGenerate }: PasswordGeneratorProps) {
           max={64}
           value={Math.min(options.length, MAX_LENGTH)}
           onChange={(e) => regenerate({ ...options, length: Number(e.target.value) })}
-          className="flex-1 accent-indigo-500"
+          className="flex-1 accent-secure-400"
         />
         <button
           type="button"
           onClick={() => regenerate(options)}
-          className="flex items-center gap-1 text-xs text-indigo-300 hover:text-indigo-200 bg-transparent border-none cursor-pointer"
+          className="flex items-center gap-1 text-xs text-secure-300 hover:text-secure-200 bg-transparent border-none cursor-pointer"
         >
           <RefreshCw size={12} /> New
         </button>
       </div>
       <div className="flex flex-wrap gap-2">
         {TOGGLES.map((t) => (
-          <label key={t.id} className="flex items-center gap-1.5 text-xs text-white/70 cursor-pointer">
+          <label key={t.id} className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
             <input
               type="checkbox"
               checked={options[t.id]}
               onChange={() => regenerate({ ...options, [t.id]: !options[t.id] })}
-              className="accent-indigo-500"
+              className="accent-secure-400"
             />
             {t.label}
           </label>

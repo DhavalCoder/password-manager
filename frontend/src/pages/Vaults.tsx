@@ -12,11 +12,12 @@ import { CredentialForm } from '../components/CredentialForm';
 import { CredentialCard } from '../components/vault/CredentialCard';
 import { HistoryDialog } from '../components/vault/HistoryDialog';
 import { Modal } from '../components/Modal';
+import { Button, PageHeader, inputBase } from '../components/ui';
 
-const inputClass = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-emerald-500';
-const primary = 'px-4 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white rounded-xl font-display text-xs uppercase tracking-widest cursor-pointer border-none flex items-center gap-2 disabled:opacity-50';
-const ghost = 'px-3 py-2 bg-white/5 hover:bg-white/10 text-white/80 rounded-lg font-display text-[10px] uppercase tracking-widest cursor-pointer border-none flex items-center gap-2';
-const smallAction = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] uppercase tracking-widest font-display bg-transparent border-none cursor-pointer text-white/60 hover:text-white hover:bg-white/10';
+const inputClass = inputBase;
+const primary = 'px-4 py-2.5 bg-secure-400 hover:bg-secure-300 !text-secure-950 text-white rounded-xl text-xs uppercase tracking-widest cursor-pointer border-none flex items-center gap-2 disabled:opacity-50';
+const ghost = 'px-3 py-2 bg-white/5 hover:bg-white/10 text-slate-200 rounded-lg text-xs font-medium cursor-pointer border-none flex items-center gap-2';
+const smallAction = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-transparent border-none cursor-pointer text-slate-300 hover:text-white hover:bg-white/10';
 
 type Dialog =
   | { kind: 'createTeam' }
@@ -104,38 +105,35 @@ export default function Vaults() {
 
   return (
     <div className="w-full">
-      <div className="mb-10 border-b border-white/10 pb-6 flex justify-between items-end flex-wrap gap-4">
-        <div className="flex items-center gap-4">
-          <Users size={32} className="text-white/50" />
-          <div>
-            <span className="text-white/50 tracking-[0.2em] text-[10px] uppercase font-display block">End-to-end encrypted</span>
-            <h2 className="text-4xl font-serif bg-gradient-to-r from-teal-400 to-emerald-400 text-transparent bg-clip-text m-0">Teams</h2>
-          </div>
-        </div>
-        <button onClick={() => { setText(''); setDialog({ kind: 'createTeam' }); }} className={primary}><Plus size={16} /> New Team</button>
-      </div>
+      <PageHeader
+        eyebrow="End-to-end encrypted"
+        title="Teams"
+        icon={Users}
+        description="Shared vaults for your team. Owners and admins can edit; members can view. Each person holds their own copy of the team key."
+        actions={<Button variant="primary" icon={Plus} onClick={() => { setText(''); setDialog({ kind: 'createTeam' }); }}>New team</Button>}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <aside className="lg:col-span-1 space-y-3">
-          {teams.length === 0 && <p className="text-white/40 italic font-serif">You aren't in any teams yet. Create one to share items with colleagues.</p>}
+          {teams.length === 0 && <p className="text-slate-400 italic ">You aren't in any teams yet. Create one to share items with colleagues.</p>}
           {teams.map((t) => (
             <button
               key={t.id}
               onClick={() => { setTab('items'); openTeam(t); }}
-              className={`w-full text-left p-5 rounded-2xl cursor-pointer transition-all border ${active?.id === t.id ? 'bg-white/10 border-emerald-500/50' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
+              className={`w-full text-left p-5 rounded-2xl cursor-pointer transition-all border ${active?.id === t.id ? 'bg-white/10 border-secure-500/50' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
             >
-              <span className="text-xl font-serif text-white font-bold flex items-center gap-2"><Shield size={16} className="text-emerald-400 shrink-0" /> <span className="truncate">{t.name}</span></span>
-              <span className="text-white/40 text-[10px] uppercase tracking-widest font-display">{t.role}</span>
+              <span className="text-xl text-white font-bold flex items-center gap-2"><Shield size={16} className="text-secure-400 shrink-0" /> <span className="truncate">{t.name}</span></span>
+              <span className="text-slate-400 text-xs font-medium">{t.role}</span>
             </button>
           ))}
         </aside>
 
         {active && (
-          <section className="lg:col-span-2 bg-[#0a0a0a]/80 border border-white/10 rounded-3xl p-6 md:p-8 min-w-0">
+          <section className="lg:col-span-2 bg-ink-800/80 border border-white/10 rounded-2xl p-6 md:p-8 min-w-0">
             <div className="flex justify-between items-start gap-4 flex-wrap mb-6 border-b border-white/10 pb-6">
               <div className="min-w-0">
-                <h3 className="text-3xl font-serif text-white m-0 truncate">{active.name}</h3>
-                <span className="text-emerald-400/80 text-xs">You are {/^[aeiou]/.test(active.role) ? 'an' : 'a'} {active.role} · {manager ? 'can add and edit items' : 'read-only access'}</span>
+                <h3 className="text-3xl text-white m-0 truncate">{active.name}</h3>
+                <span className="text-secure-400/80 text-xs">You are {/^[aeiou]/.test(active.role) ? 'an' : 'a'} {active.role} · {manager ? 'can add and edit items' : 'read-only access'}</span>
               </div>
               <div className="flex gap-2 flex-wrap">
                 {manager && <button onClick={() => { setText(active.name); setDialog({ kind: 'rename' }); }} className={ghost}><Pencil size={12} /> Rename</button>}
@@ -153,7 +151,7 @@ export default function Vaults() {
             <div className="flex gap-1 mb-6 bg-white/5 rounded-full p-1 border border-white/10 w-fit" role="tablist">
               {(['items', 'members'] as const).map((t) => (
                 <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                  className={`px-4 py-1.5 rounded-full text-xs font-display uppercase tracking-widest border-none cursor-pointer ${tab === t ? 'bg-white/20 text-white' : 'bg-transparent text-white/50'}`}>
+                  className={`px-4 py-1.5 rounded-full text-sm font-semibold border-none cursor-pointer ${tab === t ? 'bg-white/20 text-white' : 'bg-transparent text-slate-400'}`}>
                   {t === 'items' ? `Items (${items.length})` : `Members (${members.length})`}
                 </button>
               ))}
@@ -163,9 +161,9 @@ export default function Vaults() {
               <>
                 {manager && <button onClick={() => setDialog({ kind: 'item', credential: null })} className={`${primary} mb-6`}><Plus size={14} /> Add team item</button>}
                 {!teamKey ? (
-                  <p className="text-white/50 text-sm">Decrypting team key...</p>
+                  <p className="text-slate-400 text-sm">Decrypting team key...</p>
                 ) : items.length === 0 ? (
-                  <p className="text-white/40 font-serif italic">No items in this team yet.</p>
+                  <p className="text-slate-400 italic">No items in this team yet.</p>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {items.map((c) => manager ? (
@@ -191,25 +189,25 @@ export default function Vaults() {
                 <ul className="space-y-3 list-none p-0 m-0">
                   {members.map((m) => (
                     <li key={m.id} className="flex items-center justify-between gap-3 p-4 rounded-xl bg-white/5 border border-white/5 flex-wrap">
-                      <span className="text-white font-mono text-sm truncate min-w-0">{m.email}{m.userId === user?.id && <span className="text-white/40"> (you)</span>}</span>
+                      <span className="text-white font-mono text-sm truncate min-w-0">{m.email}{m.userId === user?.id && <span className="text-slate-400"> (you)</span>}</span>
                       <span className="flex items-center gap-2">
                         {isOwner && m.role !== 'owner' ? (
                           <select value={m.role} onChange={(e) => changeRole(m, e.target.value as 'admin' | 'member')} disabled={busy} aria-label={`Role for ${m.email}`}
-                            className="bg-white/5 border border-white/10 rounded-md px-2 py-1 text-white/80 text-[10px] uppercase tracking-widest">
-                            <option value="member" className="bg-[#111]">Member</option>
-                            <option value="admin" className="bg-[#111]">Admin</option>
+                            className="bg-white/5 border border-white/10 rounded-md px-2 py-1 text-slate-200 text-xs font-medium">
+                            <option value="member" className="bg-ink-800">Member</option>
+                            <option value="admin" className="bg-ink-800">Admin</option>
                           </select>
                         ) : (
-                          <span className="text-white/40 text-[10px] uppercase tracking-widest font-display px-2 py-1 bg-white/5 rounded-md">{m.role}</span>
+                          <span className="text-slate-400 text-xs font-medium px-2 py-1 bg-white/5 rounded-md">{m.role}</span>
                         )}
                         {canRemove(m) && (
-                          <button onClick={() => setDialog({ kind: 'remove', member: m })} aria-label={`Remove ${m.email}`} className="text-white/40 hover:text-red-400 bg-transparent border-none cursor-pointer p-1"><UserMinus size={16} /></button>
+                          <button onClick={() => setDialog({ kind: 'remove', member: m })} aria-label={`Remove ${m.email}`} className="text-slate-400 hover:text-red-400 bg-transparent border-none cursor-pointer p-1"><UserMinus size={16} /></button>
                         )}
                       </span>
                     </li>
                   ))}
                 </ul>
-                <p className="text-white/40 text-xs mt-4">Members can read items. Admins can also add, edit and invite members. Only the owner can manage admins or delete the team.</p>
+                <p className="text-slate-400 text-xs mt-4">Members can read items. Admins can also add, edit and invite members. Only the owner can manage admins or delete the team.</p>
               </>
             )}
           </section>
@@ -219,7 +217,7 @@ export default function Vaults() {
       {dialog?.kind === 'createTeam' && (
         <Modal title="Create Team" onClose={() => setDialog(null)} size="sm">
           <form onSubmit={(e: React.FormEvent) => { e.preventDefault(); run(async () => { const id = await createTeam(user!.id, text); toast.success('Team created'); await reopen(id); }); }} className="space-y-4">
-            <p className="text-white/50 text-sm m-0">A new encryption key is generated for this team. Only members can decrypt its items.</p>
+            <p className="text-slate-400 text-sm m-0">A new encryption key is generated for this team. Only members can decrypt its items.</p>
             <input required autoFocus value={text} onChange={(e) => setText(e.target.value)} maxLength={80} className={inputClass} placeholder="e.g. Engineering" aria-label="Team name" />
             <button type="submit" disabled={busy || !text.trim()} className={`${primary} w-full justify-center`}>{busy ? 'Creating...' : 'Create'}</button>
           </form>
@@ -242,7 +240,7 @@ export default function Vaults() {
 
       {dialog?.kind === 'deleteTeam' && active && (
         <Modal title={`Delete "${active.name}"?`} onClose={() => setDialog(null)} size="sm" tone="danger">
-          <p className="text-white/60 text-sm mb-6">All {items.length} team item(s) are permanently deleted for every member. This cannot be undone.</p>
+          <p className="text-slate-300 text-sm mb-6">All {items.length} team item(s) are permanently deleted for every member. This cannot be undone.</p>
           <button disabled={busy} onClick={() => run(async () => {
             const { data, error } = await supabase.from('shared_vaults').delete().eq('id', active.id).select('id');
             if (error) throw error;
@@ -250,7 +248,7 @@ export default function Vaults() {
             logActivity('Deleted Team', 'team', active.id);
             setActive(null); setTeamKey(null);
             await refreshTeams();
-          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest font-display border-none cursor-pointer disabled:opacity-50">Delete team</button>
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest border-none cursor-pointer disabled:opacity-50">Delete team</button>
         </Modal>
       )}
 
@@ -261,12 +259,12 @@ export default function Vaults() {
             toast.success(`${text} added`);
             setMembers(await loadMembers(active.id));
           }); }} className="space-y-4">
-            <p className="text-white/50 text-sm m-0">They must already have a VaultGuru account with a master password set.</p>
+            <p className="text-slate-400 text-sm m-0">They must already have a VaultGuru account with a master password set.</p>
             <input required autoFocus type="email" value={text} onChange={(e) => setText(e.target.value)} className={inputClass} placeholder="colleague@company.com" aria-label="Email" />
             {isOwner && (
               <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as 'member' | 'admin')} className={inputClass} aria-label="Role">
-                <option value="member" className="bg-[#111]">Member (read-only)</option>
-                <option value="admin" className="bg-[#111]">Admin (can edit and invite)</option>
+                <option value="member" className="bg-ink-800">Member (read-only)</option>
+                <option value="admin" className="bg-ink-800">Admin (can edit and invite)</option>
               </select>
             )}
             <button type="submit" disabled={busy || !text.trim()} className={`${primary} w-full justify-center`}>{busy ? 'Encrypting...' : 'Invite'}</button>
@@ -276,14 +274,14 @@ export default function Vaults() {
 
       {dialog?.kind === 'remove' && active && teamKey && (
         <Modal title={`Remove ${dialog.member.email}?`} onClose={() => setDialog(null)} size="sm" tone="danger">
-          <p className="text-white/60 text-sm mb-6">
+          <p className="text-slate-300 text-sm mb-6">
             They lose access immediately. VaultGuru then re-encrypts all {items.length} team item(s) with a new key, so any copy they kept of the old key is useless.
           </p>
           <button disabled={busy} onClick={() => run(async () => {
             await removeMemberAndRotate(active.id, teamKey, dialog.member);
             toast.success('Member removed and team key rotated');
             await reopen(active.id);
-          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest font-display border-none cursor-pointer disabled:opacity-50">
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest border-none cursor-pointer disabled:opacity-50">
             {busy ? 'Re-encrypting...' : 'Remove & rotate key'}
           </button>
         </Modal>
@@ -298,13 +296,13 @@ export default function Vaults() {
 
       {dialog?.kind === 'eraseItem' && active && teamKey && (
         <Modal title="Delete team item?" onClose={() => setDialog(null)} size="sm" tone="danger">
-          <p className="text-white/60 text-sm mb-6">"{dialog.credential.title}" is deleted for everyone in {active.name}.</p>
+          <p className="text-slate-300 text-sm mb-6">"{dialog.credential.title}" is deleted for everyone in {active.name}.</p>
           <button disabled={busy} onClick={() => run(async () => {
             const { error } = await supabase.from('credentials').delete().eq('id', dialog.credential.id);
             if (error) throw error;
             logActivity('Deleted Team Item', 'credential', dialog.credential.id);
             setItems(await loadTeamItems(active.id, teamKey));
-          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest font-display border-none cursor-pointer disabled:opacity-50">Delete</button>
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest border-none cursor-pointer disabled:opacity-50">Delete</button>
         </Modal>
       )}
 

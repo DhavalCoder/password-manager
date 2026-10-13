@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Key, Lock, Eye, EyeOff } from 'lucide-react';
+import { KeyRound, LockKeyhole } from 'lucide-react';
 import zxcvbn from 'zxcvbn';
 import { useAuth } from '../context/AuthContext';
 import { WrongMasterPasswordError } from '../lib/vault';
+import { Button, Card, Field, Notice, PasswordInput, Spinner } from './ui';
 
 const MIN_MASTER_LENGTH = 10;
 
@@ -15,47 +16,25 @@ export function VaultGate({ children }: { children: React.ReactNode }) {
 
   if (isUnlocked) return <>{children}</>;
   if (hasVault === null) {
-    return <div className="min-h-[60vh] flex items-center justify-center text-white/50">Checking vault...</div>;
+    return <div className="flex min-h-[60vh] items-center justify-center"><Spinner label="Checking your vault" /></div>;
   }
   return (
-    <div className="min-h-[70vh] flex items-center justify-center p-4">
+    <div className="flex min-h-[70vh] items-center justify-center">
       {hasVault ? <UnlockForm /> : <CreateVaultForm />}
     </div>
   );
 }
 
-const inputClass =
-  'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 pr-11 text-white outline-none focus:border-indigo-500 transition-colors';
-
-function PasswordInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  const [visible, setVisible] = useState(false);
+function GateCard({ icon: Icon, title, subtitle, children }: { icon: typeof KeyRound; title: string; subtitle: string; children: React.ReactNode }) {
   return (
-    <div className="relative">
-      <input {...props} type={visible ? 'text' : 'password'} className={inputClass} autoComplete="off" />
-      <button
-        type="button"
-        onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? 'Hide password' : 'Show password'}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white bg-transparent border-none cursor-pointer"
-      >
-        {visible ? <EyeOff size={16} /> : <Eye size={16} />}
-      </button>
-    </div>
-  );
-}
-
-function Card({ icon, title, subtitle, children }: { icon: React.ReactNode; title: string; subtitle: string; children: React.ReactNode }) {
-  return (
-    <div className="bg-slate-900/90 border border-indigo-500/30 p-8 rounded-3xl w-full max-w-md shadow-2xl">
-      <h3 className="text-2xl font-serif font-bold text-white mb-2 flex items-center gap-2">{icon} {title}</h3>
-      <p className="text-white/60 text-sm mb-6">{subtitle}</p>
+    <Card className="w-full max-w-md p-7 sm:p-8 shadow-2xl shadow-black/30">
+      <span className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-secure-400/10 text-secure-300"><Icon size={22} aria-hidden="true" /></span>
+      <h1 className="m-0 text-2xl font-bold tracking-tight text-white">{title}</h1>
+      <p className="m-0 mt-2 mb-7 text-[15px] text-slate-400">{subtitle}</p>
       {children}
-    </div>
+    </Card>
   );
 }
-
-const submitClass =
-  'w-full py-3 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-400 hover:to-purple-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-white font-display text-xs uppercase tracking-widest transition-all shadow-lg cursor-pointer border-none';
 
 function UnlockForm() {
   const { unlock } = useAuth();
@@ -76,17 +55,20 @@ function UnlockForm() {
   };
 
   return (
-    <Card icon={<Key className="text-indigo-400" />} title="Unlock Vault" subtitle="Enter your master password to decrypt your vault. It never leaves this device.">
-      <form onSubmit={submit} className="space-y-4">
-        <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Master password" autoFocus />
-        {error && <p className="text-red-400 text-sm" role="alert">{error}</p>}
-        <button type="submit" disabled={!password || busy} className={submitClass}>
+    <GateCard icon={KeyRound} title="Unlock your vault" subtitle="Enter your master password. It decrypts your vault on this device and is never sent anywhere.">
+      <form onSubmit={submit} className="space-y-5">
+        <Field label="Master password" error={error}>
+          {(p) => <PasswordInput {...p} value={password} onChange={(e) => setPassword(e.target.value)} autoFocus autoComplete="current-password" />}
+        </Field>
+        <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={!password}>
           {busy ? 'Decrypting...' : 'Unlock'}
-        </button>
+        </Button>
       </form>
-    </Card>
+    </GateCard>
   );
 }
+
+const STRENGTH = ['Very weak', 'Weak', 'Okay', 'Strong', 'Very strong'];
 
 function CreateVaultForm() {
   const { createVault } = useAuth();
@@ -95,7 +77,7 @@ function CreateVaultForm() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const score = password ? zxcvbn(password).score : 0;
+  const score = password ? zxcvbn(password.slice(0, 100)).score : 0;
   const tooShort = password.length < MIN_MASTER_LENGTH;
   const mismatch = confirm.length > 0 && confirm !== password;
 
@@ -112,35 +94,32 @@ function CreateVaultForm() {
     }
   };
 
-  const hint = tooShort
-    ? `At least ${MIN_MASTER_LENGTH} characters.`
-    : score < 2 ? 'Too easy to guess. Add more words or characters.' : 'Strong enough.';
+  const hint = tooShort ? `At least ${MIN_MASTER_LENGTH} characters.` : score < 2 ? 'Too easy to guess. Add more words or characters.' : 'Strong enough.';
 
   return (
-    <Card
-      icon={<Lock className="text-indigo-400" />}
-      title="Create Master Password"
-      subtitle="This password encrypts your vault on this device. We can't see it and can't reset it. If you forget it, your vault can't be recovered."
-    >
-      <form onSubmit={submit} className="space-y-4">
-        <div>
-          <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Master password" autoFocus />
-          <div className="flex gap-1 mt-2">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className={`h-1 flex-1 rounded-full ${password && score > i ? (score < 2 ? 'bg-red-500' : score < 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-white/10'}`} />
-            ))}
+    <GateCard icon={LockKeyhole} title="Create your master password" subtitle="It encrypts your vault on this device. We never see it and can't reset it, so pick one you'll remember.">
+      <form onSubmit={submit} className="space-y-5">
+        <Field label="Master password" hint={hint}>
+          {(p) => <PasswordInput {...p} value={password} onChange={(e) => setPassword(e.target.value)} autoFocus autoComplete="new-password" />}
+        </Field>
+        {password && (
+          <div className="-mt-2 flex items-center gap-3" aria-live="polite">
+            <div className="flex flex-1 gap-1" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className={`h-1.5 flex-1 rounded-full ${score > i ? (score < 2 ? 'bg-red-400' : score < 3 ? 'bg-amber-300' : 'bg-secure-400') : 'bg-white/10'}`} />
+              ))}
+            </div>
+            <span className="text-xs text-slate-400 w-20 text-right">{STRENGTH[score]}</span>
           </div>
-          <p className="text-white/50 text-xs mt-2">{hint}</p>
-        </div>
-        <div>
-          <PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Confirm master password" />
-          {mismatch && <p className="text-red-400 text-xs mt-2">Passwords don't match.</p>}
-        </div>
-        {error && <p className="text-red-400 text-sm" role="alert">{error}</p>}
-        <button type="submit" disabled={busy || tooShort || score < 2 || password !== confirm} className={submitClass}>
-          {busy ? 'Creating vault...' : 'Create Vault'}
-        </button>
+        )}
+        <Field label="Confirm master password" error={mismatch ? "Passwords don't match." : undefined}>
+          {(p) => <PasswordInput {...p} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />}
+        </Field>
+        {error && <Notice tone="red">{error}</Notice>}
+        <Button type="submit" variant="primary" size="lg" block loading={busy} disabled={tooShort || score < 2 || password !== confirm}>
+          {busy ? 'Creating vault...' : 'Create vault'}
+        </Button>
       </form>
-    </Card>
+    </GateCard>
   );
 }

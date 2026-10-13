@@ -5,9 +5,10 @@ import { supabase, logActivity } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { Credential, verifyMasterPassword } from '../../lib/vault';
 import { Modal } from '../Modal';
+import { inputBase } from '../ui';
 
-const inputClass = 'w-full bg-black/20 border border-white/15 rounded-xl px-4 py-3 text-white outline-none focus:border-indigo-500 transition-colors';
-const buttonBase = 'flex-1 px-4 py-3 rounded-xl text-white font-display text-xs uppercase tracking-widest transition-colors cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed';
+const inputClass = inputBase;
+const buttonBase = 'flex-1 px-4 py-3 rounded-xl text-white text-xs uppercase tracking-widest transition-colors cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed';
 
 /** Shared "confirm with master password" form body. */
 function useMasterPasswordCheck() {
@@ -27,7 +28,7 @@ function useMasterPasswordCheck() {
   };
   const field = (
     <div className="mb-5">
-      <label htmlFor="confirm-master" className="block text-white/50 text-[10px] uppercase tracking-widest mb-2 font-display">Master password</label>
+      <label htmlFor="confirm-master" className="block text-slate-400 text-xs font-medium mb-2 ">Master password</label>
       <input id="confirm-master" type="password" autoFocus autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
     </div>
   );
@@ -75,14 +76,14 @@ export function ExportDialog({ credentials, labels, onClose }: {
   return (
     <Modal title="Export Vault" onClose={onClose} size="sm">
       <form onSubmit={submit}>
-        <p className="text-white/60 text-sm mb-5">
+        <p className="text-slate-300 text-sm mb-5">
           This downloads <strong className="text-white">{active.length} items as an unencrypted CSV</strong>. Anyone with the file can read every password.
           Store it somewhere safe and delete it when you're done.
         </p>
         {field}
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className={`${buttonBase} bg-white/5 hover:bg-white/10`}>Cancel</button>
-          <button type="submit" disabled={!password || busy} className={`${buttonBase} bg-indigo-500 hover:bg-indigo-600`}>{busy ? 'Checking...' : 'Download CSV'}</button>
+          <button type="submit" disabled={!password || busy} className={`${buttonBase} bg-secure-400 hover:bg-secure-500`}>{busy ? 'Checking...' : 'Download CSV'}</button>
         </div>
       </form>
     </Modal>
@@ -117,10 +118,10 @@ export function DeleteVaultDialog({ onClose, onDeleted }: { onClose: () => void;
   return (
     <Modal title="Delete Entire Vault?" onClose={onClose} size="sm" tone="danger">
       <form onSubmit={submit}>
-        <p className="text-white/60 text-sm mb-5">Every item and folder in your vault will be permanently deleted. This cannot be undone. Items you shared with others stay in their inbox.</p>
+        <p className="text-slate-300 text-sm mb-5">Every item and folder in your vault will be permanently deleted. This cannot be undone. Items you shared with others stay in their inbox.</p>
         {field}
         <div className="mb-6">
-          <label htmlFor="nuke-phrase" className="block text-white/50 text-[10px] uppercase tracking-widest mb-2 font-display">Type "{NUKE_PHRASE}" to confirm</label>
+          <label htmlFor="nuke-phrase" className="block text-slate-400 text-xs font-medium mb-2 ">Type "{NUKE_PHRASE}" to confirm</label>
           <input id="nuke-phrase" value={phrase} onChange={(e) => setPhrase(e.target.value)} className={inputClass} autoComplete="off" />
         </div>
         <div className="flex gap-3">

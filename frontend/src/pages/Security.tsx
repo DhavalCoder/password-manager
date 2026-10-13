@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { loadCredentials } from '../lib/vault';
 import zxcvbn from 'zxcvbn';
 import { ShieldAlert, ShieldCheck, AlertTriangle, Key, RefreshCw } from 'lucide-react';
+import { Button, Card, PageHeader } from '../components/ui';
 
 interface Analysis {
   id: string;
@@ -86,44 +87,40 @@ export default function Security() {
   const reused = analyzed.filter(a => a.isReused);
 
   return (
-    <div className="text-white">
-      <div className="max-w-5xl mx-auto">
-        <div className="flex justify-between items-start gap-4 flex-wrap mb-12">
-          <div>
-            <h1 className="text-4xl font-serif font-bold tracking-tight">Security Dashboard</h1>
-            <p className="text-white/50 mt-2 max-w-xl">We analyze your passwords locally in your browser. Breach checks use strict k-anonymity (sending only a 5-character hash prefix) to ensure your passwords never leave your device.</p>
-          </div>
-          <button onClick={loadAndAnalyze} disabled={loading} className="px-6 py-3 bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 rounded-xl font-display uppercase tracking-widest text-xs flex items-center gap-2 transition-all shadow-lg shadow-indigo-500/20 cursor-pointer">
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            {loading ? 'Scanning...' : 'Rescan'}
-          </button>
-        </div>
+    <div>
+      <div>
+        <PageHeader
+          eyebrow="Vault health"
+          title="Security scan"
+          icon={ShieldCheck}
+          description="Checks run in your browser. Breach lookups use k-anonymity: only the first 5 characters of a password's SHA-1 hash are sent, never the password."
+          actions={<Button variant="primary" icon={RefreshCw} loading={loading} onClick={loadAndAnalyze}>{loading ? 'Scanning...' : 'Rescan'}</Button>}
+        />
 
         {loading ? (
-          <div className="text-center py-20">
-            <div className="w-64 h-2 bg-white/10 rounded-full mx-auto mb-4 overflow-hidden">
-              <div className="h-full bg-indigo-500 transition-all duration-300" style={{ width: `${progress}%` }} />
+          <Card className="px-6 py-16 text-center">
+            <div className="mx-auto mb-4 h-2 w-64 max-w-full overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Scan progress">
+              <div className="h-full bg-secure-400 transition-[width] duration-300" style={{ width: `${progress}%` }} />
             </div>
-            <p className="text-white/60 font-display uppercase tracking-widest text-xs">Analyzing Vault ({progress}%)</p>
-          </div>
+            <p className="m-0 text-sm text-slate-300">Checking your passwords ({progress}%)</p>
+          </Card>
         ) : (
           <div className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-red-500/10 border border-red-500/30 p-6 rounded-3xl">
-                <ShieldAlert className="text-red-400 mb-4" size={32} />
-                <h3 className="text-4xl font-bold font-serif mb-1 text-red-400">{pwned.length}</h3>
-                <p className="text-red-400/60 font-display uppercase tracking-widest text-[10px]">Compromised Passwords</p>
-              </div>
-              <div className="bg-orange-500/10 border border-orange-500/30 p-6 rounded-3xl">
-                <AlertTriangle className="text-orange-400 mb-4" size={32} />
-                <h3 className="text-4xl font-bold font-serif mb-1 text-orange-400">{weak.length}</h3>
-                <p className="text-orange-400/60 font-display uppercase tracking-widest text-[10px]">Weak Passwords</p>
-              </div>
-              <div className="bg-yellow-500/10 border border-yellow-500/30 p-6 rounded-3xl">
-                <Key className="text-yellow-400 mb-4" size={32} />
-                <h3 className="text-4xl font-bold font-serif mb-1 text-yellow-400">{reused.length}</h3>
-                <p className="text-yellow-400/60 font-display uppercase tracking-widest text-[10px]">Reused Passwords</p>
-              </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {[
+                { label: 'Compromised', hint: 'Found in public breaches', value: pwned.length, icon: ShieldAlert, tone: 'text-red-300' },
+                { label: 'Weak', hint: 'Easy to guess', value: weak.length, icon: AlertTriangle, tone: 'text-amber-200' },
+                { label: 'Reused', hint: 'Same password on several items', value: reused.length, icon: Key, tone: 'text-trust-300' },
+              ].map((m) => (
+                <Card key={m.label} className="p-5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-400">{m.label}</span>
+                    <m.icon size={18} className={m.value ? m.tone : 'text-secure-300'} aria-hidden="true" />
+                  </div>
+                  <p className={`m-0 mt-3 text-3xl font-bold tabular-nums ${m.value ? m.tone : 'text-white'}`}>{m.value}</p>
+                  <p className="m-0 mt-1 text-xs text-slate-400">{m.hint}</p>
+                </Card>
+              ))}
             </div>
 
             {breachCheckFailed && (
@@ -133,20 +130,20 @@ export default function Security() {
             )}
 
             {analyzed.length === 0 && !breachCheckFailed && (
-              <p className="text-white/50 text-center py-12">No passwords to scan yet.</p>
+              <p className="text-slate-400 text-center py-12">No passwords to scan yet.</p>
             )}
 
             {analyzed.length > 0 && !breachCheckFailed && pwned.length === 0 && weak.length === 0 && reused.length === 0 && (
-              <div className="text-center py-16 bg-green-500/5 border border-green-500/20 rounded-3xl">
+              <div className="text-center py-16 bg-green-500/5 border border-green-500/20 rounded-2xl">
                 <ShieldCheck size={48} className="text-green-500 mx-auto mb-4" />
-                <h3 className="text-2xl font-serif text-green-400 mb-2">Your vault is in great shape!</h3>
+                <h3 className="text-2xl text-green-400 mb-2">Your vault is in great shape!</h3>
                 <p className="text-green-400/60">No weak, reused, or compromised passwords found.</p>
               </div>
             )}
 
             {pwned.length > 0 && (
               <div>
-                <h3 className="text-red-400 font-display uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><ShieldAlert size={16} /> Pwned Passwords (Change Immediately)</h3>
+                <h3 className="text-red-400 uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><ShieldAlert size={16} /> Pwned Passwords (Change Immediately)</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
                   {pwned.map((a) => (
                     <div key={a.id} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
@@ -160,7 +157,7 @@ export default function Security() {
 
             {weak.length > 0 && (
               <div>
-                <h3 className="text-orange-400 font-display uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><AlertTriangle size={16} /> Weak Passwords</h3>
+                <h3 className="text-orange-400 uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><AlertTriangle size={16} /> Weak Passwords</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
                   {weak.map((a) => (
                     <div key={a.id} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
@@ -174,7 +171,7 @@ export default function Security() {
             
             {reused.length > 0 && (
               <div>
-                <h3 className="text-yellow-400 font-display uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><Key size={16} /> Reused Passwords</h3>
+                <h3 className="text-yellow-400 uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><Key size={16} /> Reused Passwords</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
                   {reused.map((a) => (
                     <div key={a.id} className="p-4 border-b border-white/10 last:border-0">

@@ -42,23 +42,23 @@ export function ShareDialog({ credential, onClose }: { credential: Credential; o
     <Modal title={`Share "${credential.title}"`} onClose={onClose} size="lg">
       {shares.length > 0 && (
         <div className="mb-6">
-          <span className="text-white/40 text-[10px] uppercase tracking-widest font-display block mb-3">Shared with</span>
+          <span className="text-slate-400 text-xs font-medium block mb-3">Shared with</span>
           <ul className="space-y-2 list-none p-0 m-0">
             {shares.map((s) => (
               <li key={s.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-white/10 bg-white/5">
                 <div className="min-w-0">
-                  <span className="text-white/80 text-sm font-mono block truncate">{s.email}</span>
-                  <span className="text-white/40 text-[10px]">Shared {new Date(s.createdAt).toLocaleDateString()} · read-only copy</span>
+                  <span className="text-slate-200 text-sm font-mono block truncate">{s.email}</span>
+                  <span className="text-slate-400 text-xs">Shared {new Date(s.createdAt).toLocaleDateString()} · read-only copy</span>
                 </div>
-                <button onClick={() => revoke(s)} aria-label={`Revoke access for ${s.email}`} className="text-white/30 hover:text-red-400 bg-transparent border-none cursor-pointer shrink-0"><Trash2 size={14} /></button>
+                <button onClick={() => revoke(s)} aria-label={`Revoke access for ${s.email}`} className="text-slate-400 hover:text-red-400 bg-transparent border-none cursor-pointer shrink-0"><Trash2 size={14} /></button>
               </li>
             ))}
           </ul>
-          <p className="text-white/40 text-xs mt-3">Shares are snapshots: if you edit this item later, share it again to send the update.</p>
+          <p className="text-slate-400 text-xs mt-3">Shares are snapshots: if you edit this item later, share it again to send the update.</p>
           <div className="my-6 border-t border-white/10" />
         </div>
       )}
-      <span className="text-white/40 text-[10px] uppercase tracking-widest font-display block mb-4">Share with someone new</span>
+      <span className="text-slate-400 text-xs font-medium block mb-4">Share with someone new</span>
       <ShareCredentialForm credential={credential} onSuccess={loadShares} />
     </Modal>
   );

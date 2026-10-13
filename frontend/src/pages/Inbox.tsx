@@ -7,6 +7,7 @@ import { decryptWithPrivateKey, decryptItemDataV2 } from '../lib/crypto';
 import { Credential, CredentialType, encryptCredentialFields } from '../lib/vault';
 import { CredentialCard } from '../components/vault/CredentialCard';
 import { ensureNamed, loadNamed } from '../lib/taxonomy';
+import { PageHeader } from '../components/ui';
 
 interface Share {
   id: string;
@@ -14,7 +15,7 @@ interface Share {
   credential: Credential;
 }
 
-const actionButton = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] uppercase tracking-widest font-display bg-transparent border-none cursor-pointer transition-colors';
+const actionButton = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-transparent border-none cursor-pointer transition-colors';
 
 /** Shared share-payload JSON → in-memory credential shape. */
 function fromSharePayload(id: string, createdAt: string, data: Record<string, unknown>): Credential {
@@ -105,13 +106,7 @@ export default function Inbox() {
 
   return (
     <div className="w-full">
-      <div className="mb-10 border-b border-white/10 pb-6 flex items-center gap-4">
-        <InboxIcon size={32} className="text-white/50" />
-        <div>
-          <span className="text-white/50 tracking-[0.2em] text-[10px] uppercase font-display block">Shared with you</span>
-          <h2 className="text-4xl font-serif bg-gradient-to-r from-blue-400 to-purple-400 text-transparent bg-clip-text m-0">Inbox</h2>
-        </div>
-      </div>
+      <PageHeader eyebrow="Shared with you" title="Inbox" icon={InboxIcon} description="Items colleagues shared with you, end-to-end encrypted. Save any of them to your own vault." />
 
       {failedCount > 0 && (
         <p className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-sm">
@@ -120,9 +115,9 @@ export default function Inbox() {
       )}
 
       {loading ? (
-        <p className="text-white/40 font-serif italic">Decrypting shared items...</p>
+        <p className="text-slate-400 italic">Decrypting shared items...</p>
       ) : shares.length === 0 ? (
-        <p className="text-white/40 italic font-serif text-xl">Nothing has been shared with you yet.</p>
+        <p className="text-slate-400 italic text-xl">Nothing has been shared with you yet.</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {shares.map((share) => (
@@ -133,8 +128,8 @@ export default function Inbox() {
               label={`From ${share.senderEmail}`}
               actions={
                 <>
-                  <button onClick={() => saveToVault(share)} className={`${actionButton} text-indigo-300 hover:bg-indigo-500/10`}><Save size={14} /> Save to my vault</button>
-                  <button onClick={() => dismiss(share)} aria-label="Remove from inbox" className={`${actionButton} text-white/50 hover:text-red-400 hover:bg-red-500/10`}><Trash2 size={14} /></button>
+                  <button onClick={() => saveToVault(share)} className={`${actionButton} text-secure-300 hover:bg-secure-400/10`}><Save size={14} /> Save to my vault</button>
+                  <button onClick={() => dismiss(share)} aria-label="Remove from inbox" className={`${actionButton} text-slate-400 hover:text-red-400 hover:bg-red-500/10`}><Trash2 size={14} /></button>
                 </>
               }
             />

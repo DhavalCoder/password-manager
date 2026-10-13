@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
   title: React.ReactNode;
+  /** One short line under the title. */
+  description?: React.ReactNode;
   onClose: () => void;
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg';
@@ -13,38 +14,45 @@ interface ModalProps {
 const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-2xl' };
 
 /**
- * Accessible modal dialog: closes on Escape or backdrop click. Rendered into
- * document.body so page stacking contexts (e.g. the mobile nav bar) can't cover it.
+ * Native <dialog> opened with showModal(): built-in focus trapping, Escape to
+ * close, and an inert page behind it. Closes on backdrop click too.
  */
-export function Modal({ title, onClose, children, size = 'md', tone = 'default' }: ModalProps) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [onClose]);
+export function Modal({ title, description, onClose, children, size = 'md', tone = 'default' }: ModalProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const onCloseRef = useRef(onClose);
+  useLayoutEffect(() => { onCloseRef.current = onClose; });
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    const handleCancel = (e: Event) => { e.preventDefault(); onCloseRef.current(); };
+    dialog.addEventListener('cancel', handleCancel);
+    return () => {
+      dialog.removeEventListener('cancel', handleCancel);
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="vg-modal-title"
+      onMouseDown={(e) => e.target === ref.current && onClose()}
+      className={`vg-dialog m-auto w-[calc(100%-2rem)] ${widths[size]} max-h-[90vh] overflow-y-auto rounded-2xl border ${tone === 'danger' ? 'border-red-400/25' : 'border-white/10'} bg-ink-800 p-0 text-slate-100 shadow-2xl shadow-black/50 backdrop:bg-ink-950/70 backdrop:backdrop-blur-sm`}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        className={`w-full ${widths[size]} bg-[#0c0c10]/95 border ${tone === 'danger' ? 'border-red-500/30' : 'border-white/10'} rounded-3xl p-6 md:p-8 relative max-h-[90vh] overflow-y-auto shadow-2xl`}
-      >
-        <button onClick={onClose} aria-label="Close" className="absolute top-5 right-5 text-white/40 hover:text-white cursor-pointer bg-transparent border-none">
-          <X size={20} />
-        </button>
-        <h2 className={`font-serif text-2xl pr-8 border-b border-white/10 pb-4 mb-6 ${tone === 'danger' ? 'text-red-400' : 'text-white'}`}>{title}</h2>
+      <div className="p-6 sm:p-7">
+        <div className="mb-6 flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 id="vg-modal-title" className={`m-0 text-xl font-bold tracking-tight ${tone === 'danger' ? 'text-red-300' : 'text-white'}`}>{title}</h2>
+            {description && <p className="m-0 mt-1.5 text-sm text-slate-400">{description}</p>}
+          </div>
+          <button onClick={onClose} aria-label="Close" className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.08] hover:text-white cursor-pointer">
+            <X size={18} />
+          </button>
+        </div>
         {children}
       </div>
-    </div>,
-    document.body,
+    </dialog>
   );
 }

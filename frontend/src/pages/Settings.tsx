@@ -3,8 +3,8 @@ import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { changeMasterPassword, WrongMasterPasswordError } from '../lib/vault';
 import zxcvbn from 'zxcvbn';
-import { Shield, Key, ArrowLeft, CheckCircle, Smartphone } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Shield, Key, CheckCircle, Smartphone, MessageSquare, Settings as SettingsIcon } from 'lucide-react';
+import { Button, Card, Field, PageHeader, PasswordInput, Select, TextArea, TextInput } from '../components/ui';
 import toast from 'react-hot-toast';
 
 export default function Settings() {
@@ -122,112 +122,82 @@ export default function Settings() {
     }
   };
 
+  // supabase-js returns the QR as a data: URL; older versions returned raw SVG.
+  const qrSrc = qrCode.startsWith('data:') ? qrCode : `data:image/svg+xml;utf8,${encodeURIComponent(qrCode)}`;
+
   return (
-    <div className="min-h-screen bg-[#030303] text-white p-6 md:p-12 font-sans selection:bg-indigo-500/30">
-      <div className="max-w-4xl mx-auto space-y-12">
-        <div>
-          <Link to="/" className="inline-flex items-center gap-2 text-white/40 hover:text-white mb-4 transition-colors font-display uppercase tracking-widest text-[10px]">
-            <ArrowLeft size={12} /> Back to Vault
-          </Link>
-          <h1 className="text-4xl font-serif font-bold tracking-tight">Account Settings</h1>
-          <p className="text-white/50 mt-2">Manage your master password, multi-factor authentication, and account security.</p>
-        </div>
+    <div>
+      <PageHeader eyebrow="Account" title="Settings" icon={SettingsIcon} description="Your master password, two-factor sign-in, and support." />
 
-        {/* Master Password Section */}
-        <div className="bg-white/5 border border-white/10 rounded-3xl p-8">
-          <div className="flex items-center gap-3 mb-6 border-b border-white/10 pb-6">
-            <Key className="text-indigo-400" size={24} />
-            <div>
-              <h2 className="text-xl font-serif">Change Master Password</h2>
-              <p className="text-white/40 text-xs">This instantly re-wraps your Vault Key without needing to re-encrypt your passwords.</p>
-            </div>
-          </div>
-          
-          <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
-            <div>
-              <label className="text-xs font-medium text-white/70 block mb-1.5">Current Master Password</label>
-              <input type="password" required value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-indigo-500 transition-all text-sm" placeholder="••••••••" />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-white/70 block mb-1.5">New Master Password</label>
-              <input type="password" required value={newPwd} onChange={e => setNewPwd(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-indigo-500 transition-all text-sm" placeholder="••••••••" />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-white/70 block mb-1.5">Confirm New Password</label>
-              <input type="password" required value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-indigo-500 transition-all text-sm" placeholder="••••••••" />
-            </div>
-            <button disabled={isChangingPwd} type="submit" className="w-full py-3 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-medium text-sm transition-all disabled:opacity-50 mt-4 cursor-pointer">
-              {isChangingPwd ? 'Updating...' : 'Update Master Password'}
-            </button>
+      <div className="space-y-6">
+        <Section icon={Key} title="Change master password" description="Re-wraps your vault key with the new password. Your items don't need to be re-encrypted.">
+          <form onSubmit={handleChangePassword} className="max-w-md space-y-5">
+            <Field label="Current master password">
+              {(p) => <PasswordInput {...p} required autoComplete="current-password" value={currentPwd} onChange={(e) => setCurrentPwd(e.target.value)} />}
+            </Field>
+            <Field label="New master password" hint="At least 10 characters and hard to guess. We can't recover it for you.">
+              {(p) => <PasswordInput {...p} required autoComplete="new-password" value={newPwd} onChange={(e) => setNewPwd(e.target.value)} />}
+            </Field>
+            <Field label="Confirm new master password" error={confirmPwd && confirmPwd !== newPwd ? "Passwords don't match." : undefined}>
+              {(p) => <PasswordInput {...p} required autoComplete="new-password" value={confirmPwd} onChange={(e) => setConfirmPwd(e.target.value)} />}
+            </Field>
+            <Button type="submit" variant="primary" loading={isChangingPwd}>{isChangingPwd ? 'Updating...' : 'Update master password'}</Button>
           </form>
-        </div>
+        </Section>
 
-        {/* MFA Section */}
-        <div className="bg-white/5 border border-white/10 rounded-3xl p-8">
-          <div className="flex items-center gap-3 mb-6 border-b border-white/10 pb-6">
-            <Smartphone className="text-pink-400" size={24} />
-            <div>
-              <h2 className="text-xl font-serif">Multi-Factor Authentication (MFA)</h2>
-              <p className="text-white/40 text-xs">Add an extra layer of security to your account using an Authenticator app.</p>
-            </div>
-          </div>
-
+        <Section icon={Smartphone} title="Two-factor sign-in" description="Require a code from an authenticator app when signing in to your account.">
           {mfaFactors.length > 0 ? (
-            <div className="space-y-4">
-              {mfaFactors.map(factor => (
-                <div key={factor.id} className="flex items-center justify-between p-4 border border-green-500/30 bg-green-500/10 rounded-xl">
-                  <div className="flex items-center gap-3">
-                    <CheckCircle className="text-green-400" size={20} />
-                    <div>
-                      <span className="block text-green-400 font-medium text-sm">Authenticator App Enrolled</span>
-                      <span className="text-green-400/60 text-xs">{factor.id}</span>
-                    </div>
-                  </div>
-                  <button onClick={() => handleUnenrollMfa(factor.id)} className="text-xs text-red-400 hover:text-red-300 font-display uppercase tracking-widest cursor-pointer bg-transparent border-none">Remove</button>
-                </div>
+            <ul className="m-0 space-y-3 p-0 list-none">
+              {mfaFactors.map((factor) => (
+                <li key={factor.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-secure-400/20 bg-secure-400/[0.05] p-4">
+                  <span className="flex items-center gap-3 text-sm text-secure-200">
+                    <CheckCircle size={18} aria-hidden="true" /> Authenticator app is on
+                  </span>
+                  <Button size="sm" variant="ghost" className="!text-red-300 hover:!bg-red-500/10" onClick={() => handleUnenrollMfa(factor.id)}>Turn off</Button>
+                </li>
               ))}
-            </div>
+            </ul>
+          ) : !qrCode ? (
+            <Button icon={Shield} loading={isEnrollingMfa} onClick={handleEnrollMfa}>{isEnrollingMfa ? 'Starting...' : 'Set up authenticator app'}</Button>
           ) : (
-            <div>
-              {!qrCode ? (
-                <button onClick={handleEnrollMfa} disabled={isEnrollingMfa} className="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-medium text-sm transition-all disabled:opacity-50 cursor-pointer flex items-center gap-2">
-                  <Shield size={16} /> {isEnrollingMfa ? 'Starting...' : 'Enroll Authenticator App'}
-                </button>
-              ) : (
-                <div className="space-y-6 max-w-md">
-                  <p className="text-sm text-white/70">1. Scan this QR code with your Authenticator app (like Authy or Google Authenticator).</p>
-                  <div className="bg-white p-4 rounded-xl inline-block" dangerouslySetInnerHTML={{ __html: qrCode }} />
-                  <p className="text-sm text-white/70">Or enter this secret manually: <code className="bg-black/30 px-2 py-1 rounded font-mono text-indigo-400">{mfaSecret}</code></p>
-                  
-                  <div>
-                    <label className="text-xs font-medium text-white/70 block mb-1.5">2. Enter the 6-digit code from your app</label>
-                    <div className="flex gap-3">
-                      <input type="text" value={verifyCode} onChange={e => setVerifyCode(e.target.value)} className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 font-mono tracking-[0.2em]" placeholder="000000" maxLength={6} />
-                      <button onClick={handleVerifyMfa} disabled={verifyCode.length < 6} className="px-6 py-3 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-medium text-sm transition-all disabled:opacity-50 cursor-pointer">Verify</button>
-                    </div>
+            <div className="max-w-md space-y-5">
+              <p className="m-0 text-sm text-slate-300">1. Scan this QR code with an authenticator app (Google Authenticator, Authy, 1Password...).</p>
+              <img src={qrSrc} alt="QR code for your authenticator app" width={180} height={180} className="rounded-xl bg-white p-3" />
+              <p className="m-0 text-sm text-slate-300">
+                Can't scan? Enter this key instead: <code className="break-all rounded-md bg-ink-950/60 px-2 py-1 font-mono text-secure-300">{mfaSecret}</code>
+              </p>
+              <Field label="2. Enter the 6-digit code from the app">
+                {(p) => (
+                  <div className="flex gap-3">
+                    <TextInput {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))} className="font-mono tracking-[0.3em]" placeholder="000000" />
+                    <Button variant="primary" onClick={handleVerifyMfa} disabled={verifyCode.length < 6}>Verify</Button>
                   </div>
-                </div>
-              )}
+                )}
+              </Field>
             </div>
           )}
-        </div>
+        </Section>
 
-        {/* Support & Feedback Section */}
-        <div className="bg-white/5 border border-white/10 rounded-3xl p-8">
-          <div className="flex items-center gap-3 mb-6 border-b border-white/10 pb-6">
-            <div className="text-blue-400">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-            </div>
-            <div>
-              <h2 className="text-xl font-serif">Internal Support & Feedback</h2>
-              <p className="text-white/40 text-xs">Report a bug or request a feature for the internal company VaultGuru instance.</p>
-            </div>
-          </div>
+        <Section icon={MessageSquare} title="Support & feedback" description="Report a bug or request a feature.">
           <SupportForm />
-        </div>
-
+        </Section>
       </div>
     </div>
+  );
+}
+
+function Section({ icon: Icon, title, description, children }: { icon: typeof Key; title: string; description: string; children: React.ReactNode }) {
+  return (
+    <Card className="p-6 sm:p-7">
+      <div className="mb-6 flex items-start gap-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-secure-300"><Icon size={20} aria-hidden="true" /></span>
+        <div>
+          <h2 className="m-0 text-lg font-semibold text-white">{title}</h2>
+          <p className="m-0 mt-1 text-sm text-slate-400">{description}</p>
+        </div>
+      </div>
+      {children}
+    </Card>
   );
 }
 
@@ -260,22 +230,20 @@ function SupportForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
-      <div>
-        <label className="text-xs font-medium text-white/70 block mb-1.5">Feedback Type</label>
-        <select value={type} onChange={e => setType(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 transition-all text-sm appearance-none">
-          <option value="bug" className="bg-[#111]">Report a Bug</option>
-          <option value="feature_request" className="bg-[#111]">Feature Request</option>
-          <option value="general" className="bg-[#111]">General Feedback</option>
-        </select>
-      </div>
-      <div>
-        <label className="text-xs font-medium text-white/70 block mb-1.5">Message</label>
-        <textarea required value={message} onChange={e => setMessage(e.target.value)} rows={4} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-indigo-500 transition-all text-sm resize-none" placeholder="What's on your mind?"></textarea>
-      </div>
-      <button disabled={isSubmitting || !message.trim()} type="submit" className="w-full py-3 rounded-xl bg-blue-500 hover:bg-blue-600 text-white font-medium text-sm transition-all disabled:opacity-50 mt-4 cursor-pointer">
-        {isSubmitting ? 'Submitting...' : 'Submit to IT Support'}
-      </button>
+    <form onSubmit={handleSubmit} className="max-w-md space-y-5">
+      <Field label="Type">
+        {(p) => (
+          <Select {...p} value={type} onChange={(e) => setType(e.target.value)}>
+            <option value="bug" className="bg-ink-800">Report a bug</option>
+            <option value="feature_request" className="bg-ink-800">Feature request</option>
+            <option value="general" className="bg-ink-800">General feedback</option>
+          </Select>
+        )}
+      </Field>
+      <Field label="Message">
+        {(p) => <TextArea {...p} required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What happened, or what would help?" />}
+      </Field>
+      <Button type="submit" loading={isSubmitting} disabled={!message.trim()}>{isSubmitting ? 'Sending...' : 'Send feedback'}</Button>
     </form>
   );
 }

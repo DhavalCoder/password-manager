@@ -13,6 +13,7 @@ import {
   encryptCredentialFields,
 } from '../lib/vault';
 import { NamedItem, TaxonomyTable, ensureNamed } from '../lib/taxonomy';
+import { inputBase } from './ui';
 
 interface CredentialFormProps {
   credential?: Credential | null;
@@ -33,9 +34,9 @@ function TaxonomySelect({ id, label, items, value, onChange, newName, onNewName 
     <div>
       <label htmlFor={id} className={labelClass}>{label}</label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputClass} appearance-none`}>
-        <option value="" className="bg-[#111]">None</option>
-        {items.map((c) => <option key={c.id} value={c.id} className="bg-[#111]">{c.name}</option>)}
-        <option value={NEW_OPTION} className="bg-[#111]">+ New {label.toLowerCase()}...</option>
+        <option value="" className="bg-ink-800">None</option>
+        {items.map((c) => <option key={c.id} value={c.id} className="bg-ink-800">{c.name}</option>)}
+        <option value={NEW_OPTION} className="bg-ink-800">+ New {label.toLowerCase()}...</option>
       </select>
       {value === NEW_OPTION && (
         <input autoFocus value={newName} onChange={(e) => onNewName(e.target.value)} maxLength={80} className={`${inputClass} mt-2`} placeholder={`New ${label.toLowerCase()} name`} aria-label={`New ${label.toLowerCase()} name`} />
@@ -44,9 +45,8 @@ function TaxonomySelect({ id, label, items, value, onChange, newName, onNewName 
   );
 }
 
-const inputClass =
-  'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-sm';
-const labelClass = 'text-xs font-medium text-white/70 block mb-1.5';
+const inputClass = inputBase;
+const labelClass = 'block mb-1.5 text-sm font-medium text-slate-200';
 
 const scoreColor = (score: number) =>
   score <= 1 ? 'bg-red-500' : score === 2 ? 'bg-yellow-500' : score === 3 ? 'bg-blue-500' : 'bg-green-500';
@@ -68,7 +68,7 @@ function SecretInput({ id, value, onChange, placeholder }: { id: string; value: 
         type="button"
         onClick={() => setVisible(!visible)}
         aria-label={visible ? 'Hide' : 'Show'}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white bg-transparent border-none cursor-pointer"
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white bg-transparent border-none cursor-pointer"
       >
         {visible ? <EyeOff size={16} /> : <Eye size={16} />}
       </button>
@@ -162,7 +162,7 @@ export function CredentialForm({ credential, categories = [], clients = [], team
         <div>
           <label htmlFor="cf-type" className={labelClass}>Type</label>
           <select id="cf-type" value={type} onChange={(e) => setType(e.target.value as CredentialType)} className={`${inputClass} appearance-none`}>
-            {CREDENTIAL_TYPES.map((t) => <option key={t.value} value={t.value} className="bg-[#111]">{t.label}</option>)}
+            {CREDENTIAL_TYPES.map((t) => <option key={t.value} value={t.value} className="bg-ink-800">{t.label}</option>)}
           </select>
         </div>
         {!team && (
@@ -189,14 +189,14 @@ export function CredentialForm({ credential, categories = [], clients = [], team
       {showPassword && (
         <div>
           <div className="flex justify-between items-center mb-1.5">
-            <label htmlFor="cf-password" className="text-xs font-medium text-white/70">Password</label>
+            <label htmlFor="cf-password" className="text-xs font-medium text-slate-300">Password</label>
             <button
               type="button"
               onClick={() => {
                 if (!showGenerator) set('password')(generatePassword(DEFAULT_GENERATOR_OPTIONS));
                 setShowGenerator(!showGenerator);
               }}
-              className="text-[10px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 uppercase tracking-widest bg-transparent border-none cursor-pointer"
+              className="text-xs text-secure-400 hover:text-secure-300 flex items-center gap-1 uppercase tracking-widest bg-transparent border-none cursor-pointer"
             >
               <Shuffle size={10} /> {showGenerator ? 'Hide generator' : 'Generate'}
             </button>
@@ -258,7 +258,7 @@ export function CredentialForm({ credential, categories = [], clients = [], team
         />
       </div>
 
-      <button disabled={isLoading} type="submit" className="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white font-medium text-sm transition-all shadow-lg shadow-indigo-500/25 disabled:opacity-50 border-none cursor-pointer">
+      <button disabled={isLoading} type="submit" className="w-full py-3.5 rounded-xl bg-secure-400 hover:bg-secure-300 !text-secure-950 text-white font-medium text-sm transition-all shadow-sm shadow-secure-500/20 disabled:opacity-50 border-none cursor-pointer">
         {isLoading ? 'Encrypting & saving...' : credential ? 'Save Changes' : 'Save Credential'}
       </button>
     </form>
