@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Eye, EyeOff } from 'lucide-react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import zxcvbn from 'zxcvbn';
 
 const generateParticles = (count: number) => {
@@ -20,7 +20,9 @@ const generateParticles = (count: number) => {
 
 export default function SignUp() {
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [searchParams] = useSearchParams();
+  // Invite links arrive as /signup?email=...
+  const [email, setEmail] = useState(() => searchParams.get('email') ?? '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');

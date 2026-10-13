@@ -120,6 +120,18 @@ assert.equal((await as(A, `UPDATE shared_vaults SET name = 'Engineering' WHERE i
 ok('owner can rename team (was broken before this migration)');
 assert.equal((await as(B, `UPDATE shared_vaults SET name = 'x' WHERE id = $1 RETURNING id`, [vault])).rows.length, 0); ok('member cannot rename team');
 assert.equal((await as(B, `DELETE FROM shared_vaults WHERE id = $1 RETURNING id`, [vault])).rows.length, 0); ok('member cannot delete team');
+console.log('Invitations');
+const inv = (await as(A, `INSERT INTO team_members (vault_owner_id, member_email, team_id, role) VALUES ($1, 'new@x.test', $2, 'admin') RETURNING id`, [A, vault])).rows[0].id;
+ok('team owner can invite someone into the team as admin');
+await rejects(as(B, `INSERT INTO team_members (vault_owner_id, member_email, team_id) VALUES ($1, 'z@x.test', $2)`, [B, vault]), 'read-only member cannot invite into the team');
+await rejects(as(C, `INSERT INTO team_members (vault_owner_id, member_email, team_id) VALUES ($1, 'z@x.test', $2)`, [C, vault]), 'outsider cannot invite into the team');
+const sent = (await as(A, `SELECT * FROM public.prepare_invite_email($1)`, [inv])).rows;
+assert.deepEqual(sent.map((r) => [r.recipient_email, r.inviter_email, r.team_name]), [['new@x.test', 'a@x.test', 'Engineering']]);
+ok('prepare_invite_email returns recipient, inviter and team');
+assert.equal((await as(A, `SELECT * FROM public.prepare_invite_email($1)`, [inv])).rows.length, 0); ok('resend within 10 minutes is refused');
+assert.equal((await as(C, `SELECT * FROM public.prepare_invite_email($1)`, [inv])).rows.length, 0); ok("cannot send someone else's invite");
+assert.equal((await as(C, `SELECT * FROM team_members`)).rows.length, 0); ok("cannot see someone else's invites");
+
 console.log('Team key rotation');
 const fullItems = JSON.stringify([{ id: vcred, encrypted_password: 'v2:new-key-ct', encrypted_title: 'v2:new-title' }]);
 const fullKeys = JSON.stringify([{ user_id: A, wrapped_vault_key: 'new-a' }, { user_id: B, wrapped_vault_key: 'new-b' }]);
@@ -144,4 +156,4 @@ ok('a member leaving flags the team for key rotation');
 assert.equal((await as(A, `DELETE FROM shared_vaults WHERE id = $1 RETURNING id`, [vault])).rows.length, 1); ok('owner can delete team');
 assert.equal((await as(A, `SELECT 1 FROM credentials WHERE id = $1`, [vcred])).rows.length, 0); ok('deleting a team deletes its items');
 
-console.log('\nAll Phase 2 database checks passed.');
+console.log('\nAll database checks passed.');

@@ -1,120 +1,52 @@
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
+// Notifies the recipient of a one-off share. The browser only sends a share id;
+// the recipient is resolved server-side, and each share is notified at most once
+// (prepare_share_notification). The email never contains the shared item.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
-
-console.log("Hello from send-share-email!");
+import { appUrl, corsHeaders, escapeHtml, json, layout, sendEmail, userClient } from "../_shared/email.ts";
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
-
-  if (req.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
-  }
-
-  const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-
-  if (!RESEND_API_KEY) {
-    console.error("Missing RESEND_API_KEY environment variable");
-    return new Response(
-      JSON.stringify({ error: "Server misconfiguration" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
-  }
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    // 1. JWT Authentication Check
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      throw new Error("Missing Authorization header");
-    }
+    const caller = await userClient(req);
+    if (!caller) return json({ error: "Unauthorized" }, 401);
 
-    const supabaseClient = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
-    const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
-    if (authError || !user) {
-      throw new Error("Unauthorized");
-    }
-
-    const payload = await req.json();
+    const payload = await req.json().catch(() => ({}));
     const { shareId } = payload;
+    if (typeof shareId !== "string" || !shareId) return json({ error: "Bad Request: missing share identifier" }, 400);
 
-    if (typeof shareId !== 'string' || !shareId) {
-      return new Response(
-        JSON.stringify({ error: "Bad Request: missing share identifier" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
+    if (!Deno.env.get("RESEND_API_KEY")) return json({ sent: false, reason: "not_configured" }, 503);
 
-    // The caller may notify only a share they created. Resolve the recipient
-    // server-side instead of accepting arbitrary email content from the browser.
-    const { data: share, error: shareError } = await supabaseClient
-      .from('credential_shares')
-      .select('recipient_id')
-      .eq('id', shareId)
-      .eq('sender_id', user.id)
+    // The caller may notify only a share they created.
+    const { data: share, error: shareError } = await caller.client
+      .from("credential_shares")
+      .select("id")
+      .eq("id", shareId)
+      .eq("sender_id", caller.userId)
       .single();
-    if (shareError || !share) {
-      return new Response(
-        JSON.stringify({ error: "Share not found" }),
-        { status: 404, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
+    if (shareError || !share) return json({ error: "Share not found" }, 404);
 
-    const { data: recipientEmail, error: recipientError } = await supabaseClient
-      .rpc('prepare_share_notification', { p_share_id: share.id });
-    if (recipientError || !recipientEmail) {
-      return new Response(
-        JSON.stringify({ error: "This share has already been notified or is unavailable" }),
-        { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
+    const { data: recipientEmail, error: recipientError } = await caller.client
+      .rpc("prepare_share_notification", { p_share_id: share.id });
+    if (recipientError || !recipientEmail) return json({ sent: false, reason: "already_notified" }, 409);
 
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({
-        from: "onboarding@resend.dev",
-        to: recipientEmail,
-        subject: "An item has been securely shared with you",
-        html: `<p>A VaultGuru user has securely shared a credential with you.</p>
-               <p>Please log in to your VaultGuru account to view it in your Inbox.</p>
-               <p><em>Note: For security reasons, the contents are not included in this email.</em></p>`,
-      }),
-    });
-
-    const data = await res.json();
-
-    if (!res.ok) {
-      console.error("Resend API Error:", data);
-      return new Response(JSON.stringify({ error: "Failed to send email" }), {
-        status: res.status,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-
-    return new Response(JSON.stringify({ success: true, data }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  } catch (error) {
-    console.error("Error processing request:", error);
-    return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
-      { status: error.message === "Unauthorized" ? 401 : 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    const { data: { user } } = await caller.client.auth.getUser();
+    const sender = escapeHtml(user?.email ?? "A VaultGuru user");
+    const result = await sendEmail(
+      recipientEmail,
+      `${user?.email ?? "Someone"} shared an item with you on VaultGuru`,
+      layout(
+        "An item was shared with you",
+        `<p><strong>${sender}</strong> securely shared an item with you. It's end-to-end encrypted: only your vault can open it.</p>
+         <p>Sign in and unlock your vault, then open your <em>Inbox</em>.</p>`,
+        { label: "Open your Inbox", href: `${appUrl()}/inbox` },
+      ),
     );
+    if (!result.ok) return json({ sent: false, reason: result.reason, detail: result.detail }, 502);
+    return json({ sent: true });
+  } catch (err) {
+    console.error("send-share-email error", err);
+    return json({ error: "Unexpected error" }, 500);
   }
 });
