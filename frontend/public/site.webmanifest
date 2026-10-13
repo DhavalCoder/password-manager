@@ -1,0 +1,22 @@
+{
+  "name": "VaultGuru",
+  "short_name": "VaultGuru",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a1c3d",
+  "theme_color": "#a84487",
+  "description": "Secure Zero-Knowledge Password Manager",
+  "icons": [
+    {
+      "src": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d0/QR_code_for_mobile_English_Wikipedia.svg/1200px-QR_code_for_mobile_English_Wikipedia.svg.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d0/QR_code_for_mobile_English_Wikipedia.svg/1200px-QR_code_for_mobile_English_Wikipedia.svg.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

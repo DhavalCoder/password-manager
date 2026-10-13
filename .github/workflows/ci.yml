@@ -1,0 +1,42 @@
+name: VaultGuru CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Use Node.js 20
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ./frontend/package-lock.json
+
+    - name: Install Dependencies
+      run: npm ci
+
+    - name: Type Check
+      run: npm run typecheck
+      # Ensure there's a typecheck script in package.json (e.g. "tsc --noEmit")
+
+    - name: Verify Security Contract
+      run: npm run test:security
+
+    - name: Build PWA & Frontend
+      run: npm run build
+      env:
+        # Dummy variables for build time checks
+        VITE_SUPABASE_URL: "https://example.supabase.co"
+        VITE_SUPABASE_ANON_KEY: "dummy-key"

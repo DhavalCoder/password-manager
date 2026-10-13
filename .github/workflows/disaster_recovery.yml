@@ -1,0 +1,30 @@
+name: Disaster Recovery Backup
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # Run daily at midnight UTC
+  workflow_dispatch: # Allow manual trigger
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run Disaster Recovery Script
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          chmod +x supabase/disaster_recovery_backup.sh
+          ./supabase/disaster_recovery_backup.sh "$SUPABASE_DB_URL"
+
+      - name: Upload Backup Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vaultguru-db-backup
+          path: vaultguru_backup_*.sql
+          retention-days: 7

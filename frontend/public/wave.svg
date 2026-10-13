@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 320" preserveAspectRatio="none">
+  <path fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1" d="M0,160 C320,300,420,0,740,120 C1060,240,1120,60,1440,160" />
+  <path fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="1.5" d="M0,180 C320,320,420,20,740,140 C1060,260,1120,80,1440,180" />
+  <path fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="2" d="M0,140 C320,280,420,-20,740,100 C1060,220,1120,40,1440,140" />
+  <path fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="0.5" d="M0,200 C320,340,420,40,740,160 C1060,280,1120,100,1440,200" />
+</svg>

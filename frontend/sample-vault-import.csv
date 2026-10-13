@@ -1,0 +1,41 @@
+Project,Asset Label,Login / Client ID,Secret Value,Endpoint,Record Kind,Folder Hint,Notes
+VaultGuru,Production Dashboard,admin@vaultguru.test,DemoPassword-VaultGuru-01,https://dashboard.vaultguru.test,Password,Passwords,Fake testing credential
+VaultGuru,Public API,vg-client-demo,vg_api_TEST_ONLY_4d20d8a1,https://api.vaultguru.test/v1,API Key,API Keys,Fake API key
+VaultGuru,CI/CD Deployment,vg-deploy-client,vg_client_secret_TEST_ONLY_8f3b,https://ci.vaultguru.test,Client Secret,API Keys,Fake OAuth client secret
+VaultGuru,Build Runner SSH,git,-----BEGIN FAKE PRIVATE KEY----- VAULTGURU -----END FAKE PRIVATE KEY-----,ssh://git.vaultguru.test,SSH Private Key,Keys & Tokens,Nonfunctional test key
+Atlas Commerce,Admin Portal,atlas-admin@demo.test,DemoPassword-Atlas-02,https://admin.atlas-commerce.test,Password,Passwords,Fake testing credential
+Atlas Commerce,Payments Gateway,atlas-payments,atlas_api_TEST_ONLY_10f9c2e4,https://payments.atlas-commerce.test,API Key,API Keys,Fake API key
+Atlas Commerce,Webhook Signing,atlas-webhooks,whsec_TEST_ONLY_atlas_7b51,https://hooks.atlas-commerce.test,Signing Secret,Keys & Tokens,Fake webhook secret
+Atlas Commerce,Database Certificate,atlas-db,-----BEGIN FAKE CERTIFICATE----- ATLAS -----END FAKE CERTIFICATE-----,https://db.atlas-commerce.test,Certificate,Keys & Tokens,Nonfunctional test certificate
+Nimbus Analytics,Analyst Console,analyst@nimbus.test,DemoPassword-Nimbus-03,https://console.nimbus-analytics.test,Password,Passwords,Fake testing credential
+Nimbus Analytics,Metrics API,nimbus-metrics,nimbus_api_TEST_ONLY_a4158d,https://metrics.nimbus-analytics.test,API Key,API Keys,Fake API key
+Nimbus Analytics,Data Warehouse,nimbus-etl,nimbus_warehouse_token_TEST_ONLY_4d0a,https://warehouse.nimbus-analytics.test,Access Token,Keys & Tokens,Fake access token
+Nimbus Analytics,Alerting Integration,nimbus-alerts,nimbus_client_secret_TEST_ONLY_c53e,https://alerts.nimbus-analytics.test,Client Secret,API Keys,Fake client secret
+Aurora Health,Staff Portal,staff@aurora-health.test,DemoPassword-Aurora-04,https://staff.aurora-health.test,Password,Passwords,Fake testing credential
+Aurora Health,Patient API,aurora-patient,aurora_api_TEST_ONLY_90e3d1,https://api.aurora-health.test,API Key,API Keys,Fake API key
+Aurora Health,HL7 Integration,aurora-hl7,aurora_hl7_token_TEST_ONLY_1b62,https://hl7.aurora-health.test,Access Token,Keys & Tokens,Fake integration token
+Aurora Health,Partner SFTP,aurora-sftp,-----BEGIN FAKE PRIVATE KEY----- AURORA -----END FAKE PRIVATE KEY-----,sftp://partners.aurora-health.test,SSH Private Key,Keys & Tokens,Nonfunctional test key
+Orbit Logistics,Dispatch Console,dispatch@orbit-logistics.test,DemoPassword-Orbit-05,https://dispatch.orbit-logistics.test,Password,Passwords,Fake testing credential
+Orbit Logistics,Routing API,orbit-routing,orbit_api_TEST_ONLY_2e41ab,https://routing.orbit-logistics.test,API Key,API Keys,Fake API key
+Orbit Logistics,Carrier Webhook,orbit-carriers,whsec_TEST_ONLY_orbit_f92a,https://carriers.orbit-logistics.test,Signing Secret,Keys & Tokens,Fake webhook secret
+Orbit Logistics,Tracking OAuth,orbit-tracking,orbit_client_secret_TEST_ONLY_8e11,https://tracking.orbit-logistics.test,Client Secret,API Keys,Fake OAuth secret
+Pioneer Education,Learning Portal,teacher@pioneer-education.test,DemoPassword-Pioneer-06,https://learn.pioneer-education.test,Password,Passwords,Fake testing credential
+Pioneer Education,Content API,pioneer-content,pioneer_api_TEST_ONLY_613dec,https://content.pioneer-education.test,API Key,API Keys,Fake API key
+Pioneer Education,SIS Integration,pioneer-sis,pioneer_sis_token_TEST_ONLY_3fa5,https://sis.pioneer-education.test,Access Token,Keys & Tokens,Fake SIS token
+Pioneer Education,Exam Service,pioneer-exams,pioneer_client_secret_TEST_ONLY_b4d0,https://exams.pioneer-education.test,Client Secret,API Keys,Fake client secret
+Harbor Finance,Operations Portal,ops@harbor-finance.test,DemoPassword-Harbor-07,https://ops.harbor-finance.test,Password,Passwords,Fake testing credential
+Harbor Finance,Ledger API,harbor-ledger,harbor_api_TEST_ONLY_74a1ee,https://ledger.harbor-finance.test,API Key,API Keys,Fake API key
+Harbor Finance,Payment Signing,harbor-payments,whsec_TEST_ONLY_harbor_61d2,https://payments.harbor-finance.test,Signing Secret,Keys & Tokens,Fake signing secret
+Harbor Finance,Treasury Certificate,harbor-treasury,-----BEGIN FAKE CERTIFICATE----- HARBOR -----END FAKE CERTIFICATE-----,https://treasury.harbor-finance.test,Certificate,Keys & Tokens,Nonfunctional test certificate
+Ember Studios,Creator Portal,creator@ember-studios.test,DemoPassword-Ember-08,https://portal.ember-studios.test,Password,Passwords,Fake testing credential
+Ember Studios,Media API,ember-media,ember_api_TEST_ONLY_9c820f,https://media.ember-studios.test,API Key,API Keys,Fake API key
+Ember Studios,Render Farm,ember-render,ember_render_token_TEST_ONLY_14ae,https://render.ember-studios.test,Access Token,Keys & Tokens,Fake render token
+Ember Studios,Source Control,git,-----BEGIN FAKE PRIVATE KEY----- EMBER -----END FAKE PRIVATE KEY-----,ssh://git.ember-studios.test,SSH Private Key,Keys & Tokens,Nonfunctional test key
+Summit Energy,Operator Console,operator@summit-energy.test,DemoPassword-Summit-09,https://console.summit-energy.test,Password,Passwords,Fake testing credential
+Summit Energy,Telemetry API,summit-telemetry,summit_api_TEST_ONLY_538af4,https://telemetry.summit-energy.test,API Key,API Keys,Fake API key
+Summit Energy,Grid Integration,summit-grid,summit_grid_secret_TEST_ONLY_7d10,https://grid.summit-energy.test,Client Secret,API Keys,Fake grid secret
+Summit Energy,Monitoring Webhook,summit-monitoring,whsec_TEST_ONLY_summit_b3e9,https://monitoring.summit-energy.test,Signing Secret,Keys & Tokens,Fake webhook secret
+Northstar Legal,Case Portal,case@northstar-legal.test,DemoPassword-Northstar-10,https://cases.northstar-legal.test,Password,Passwords,Fake testing credential
+Northstar Legal,Document API,northstar-docs,northstar_api_TEST_ONLY_e61c29,https://docs.northstar-legal.test,API Key,API Keys,Fake API key
+Northstar Legal,E-Signature,northstar-sign,northstar_sign_token_TEST_ONLY_5a70,https://sign.northstar-legal.test,Access Token,Keys & Tokens,Fake signing token
+Northstar Legal,Archive Encryption,northstar-archive,-----BEGIN FAKE PRIVATE KEY----- NORTHSTAR -----END FAKE PRIVATE KEY-----,https://archive.northstar-legal.test,Encryption Key,Keys & Tokens,Nonfunctional test key

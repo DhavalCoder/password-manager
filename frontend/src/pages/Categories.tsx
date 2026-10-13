@@ -33,13 +33,13 @@ export default function Categories() {
       setNewCatDesc('');
       loadData();
     } catch (err: any) {
-      setError(err.message || 'Failed to create taxonomy');
+      setError(err.message || 'Failed to create category');
     }
   };
 
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    if (confirm('Permanently erase this taxonomy?')) {
+    if (confirm('Permanently erase this category?')) {
       try {
         await fetchApi(`/categories/${id}`, { method: 'DELETE' });
         loadData();
@@ -63,7 +63,7 @@ export default function Categories() {
           onClick={() => { setError(''); setOpenAdd(true); }}
           className="border border-white/30 hover:border-white px-6 py-3 rounded-full text-xs font-display uppercase tracking-widest transition-all hover:bg-white hover:text-black flex items-center gap-2 cursor-pointer bg-transparent text-white"
         >
-          <Plus size={14} /> New Taxonomy
+          <Plus size={14} /> Add Category
         </button>
       </div>
 
@@ -98,11 +98,11 @@ export default function Categories() {
               className="w-full max-w-lg bg-[#0a0a0a]/90 backdrop-blur-xl border border-white/10 p-8 relative"
             >
               <button onClick={() => setOpenAdd(false)} className="absolute top-6 right-6 text-white/40 hover:text-white cursor-pointer bg-transparent border-none">×</button>
-              <h2 className="font-serif text-2xl border-b border-white/10 pb-4 mb-6">Initialize Taxonomy</h2>
+              <h2 className="font-serif text-2xl border-b border-white/10 pb-4 mb-6">Add Category</h2>
               {error && <div className="mb-6 p-3 border border-red-500/30 bg-red-500/10 text-red-400 text-sm font-display">{error}</div>}
               <form onSubmit={handleAdd} className="space-y-6">
                 <div>
-                  <label className="text-[10px] uppercase tracking-[0.15em] text-white/40 block mb-1 font-display">Taxonomy Name</label>
+                  <label className="text-[10px] uppercase tracking-[0.15em] text-white/40 block mb-1 font-display">Category Name</label>
                   <input required value={newCatName} onChange={e => setNewCatName(e.target.value)} className="w-full bg-transparent border-b border-white/20 px-0 py-3 text-white focus:outline-none focus:border-white transition-colors font-display text-sm" placeholder="e.g. Website" />
                 </div>
                 <div>
@@ -110,7 +110,7 @@ export default function Categories() {
                   <input value={newCatDesc} onChange={e => setNewCatDesc(e.target.value)} className="w-full bg-transparent border-b border-white/20 px-0 py-3 text-white focus:outline-none focus:border-white transition-colors font-display text-sm" placeholder="Optional context" />
                 </div>
                 <button type="submit" className="w-full py-4 border border-white/30 hover:bg-white hover:text-black transition-colors font-display uppercase tracking-widest text-xs mt-8 bg-transparent cursor-pointer text-white">
-                  Persist Taxonomy
+                  Save Category
                 </button>
               </form>
             </motion.div>

@@ -1,0 +1,2 @@
+-- Intentionally empty. Tests and development should create isolated users and
+-- data rather than relying on shared seed credentials.

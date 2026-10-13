@@ -1,262 +1,154 @@
 import React, { useEffect, useState } from 'react';
-import { fetchApi } from '../lib/api';
+import { supabase, logActivity } from '../lib/supabase';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users as UsersIcon, Plus, Trash2, Share2, Key } from 'lucide-react';
+import { Users as UsersIcon, Plus, Trash2, X } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 export default function Users() {
   const [users, setUsers] = useState<any[]>([]);
-  const [roles, setRoles] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
   const [openAdd, setOpenAdd] = useState(false);
-  const [shareUser, setShareUser] = useState<any>(null);
-  const [resetPasswordUser, setResetPasswordUser] = useState<any>(null);
-  const [bulkShareCategory, setBulkShareCategory] = useState<string>('all');
   const [newEmail, setNewEmail] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [newName, setNewName] = useState('');
-  const [newRoleId, setNewRoleId] = useState('');
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const loadData = () => {
-    fetchApi('/users')
-      .then(data => setUsers(data || []))
-      .catch(console.error);
-    fetchApi('/users/roles')
-      .then(data => {
-        setRoles(data || []);
-        if (data && data.length > 0) setNewRoleId(data[0].id);
-      })
-      .catch(console.error);
-    fetchApi('/categories')
-      .then(data => setCategories(data || []))
-      .catch(console.error);
+  const loadData = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data, error } = await supabase
+        .from('team_members')
+        .select('*')
+        .eq('vault_owner_id', user.id);
+        
+      if (error && error.code !== '42P01') throw error; // Ignore table not found if they haven't run SQL yet
+      setUsers(data || []);
+    } catch (err: any) {
+      console.error(err);
+    }
   };
 
-  useEffect(() => loadData(), []);
+  useEffect(() => { loadData(); }, []);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setLoading(true);
     try {
-      await fetchApi('/users', {
-        method: 'POST',
-        body: JSON.stringify({ email: newEmail, name: newName, password: newPassword, role_id: newRoleId })
-      });
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not logged in");
+
+      const { error } = await supabase
+        .from('team_members')
+        .insert({ vault_owner_id: user.id, member_email: newEmail.toLowerCase() });
+        
+      if (error) throw error;
+
+      // Log the activity!
+      await logActivity('Invited User', 'user', undefined, { email: newEmail.toLowerCase() });
+
+      // Silently send the invite email using our secure Supabase Edge Function!
+      try {
+        const { error: emailError } = await supabase.functions.invoke('send-invite', {
+          body: {
+            to: newEmail.toLowerCase(),
+            subject: "You've been invited to VaultGuru!",
+            html: `
+              <div style="font-family: sans-serif; max-w-[600px] margin: 0 auto; padding: 20px; background-color: #0a0a0a; color: white; border-radius: 12px; border: 1px solid #333;">
+                <h1 style="color: #a855f7;">VaultGuru Invite</h1>
+                <p>Hello!</p>
+                <p>You have been granted secure access to a VaultGuru password vault.</p>
+                <a href="https://valutguru.web.app/login" style="display: inline-block; padding: 12px 24px; background-color: #8b5cf6; color: white; text-decoration: none; border-radius: 6px; margin: 20px 0;">Sign In with Google</a>
+                <p><i>Note: The vault owner will need to securely share the Master Vault Key with you in person to unlock the passwords.</i></p>
+              </div>
+            `
+          }
+        });
+        if (emailError) throw emailError;
+      } catch (emailErr) {
+        console.warn("Edge function failed.", emailErr);
+        toast.error("Automated email failed. Opening your mail app...", { icon: '⚠️' });
+        const subject = encodeURIComponent("You've been invited to my VaultGuru!");
+        const body = encodeURIComponent(`I just granted you access to my secure password vault.\n\n1. Go to https://valutguru.web.app\n2. Sign in with Google using this email address: ${newEmail}\n3. I will text you the Master Vault Key so you can unlock the passwords!\n\nSee you in the vault!`);
+        window.location.href = `mailto:${newEmail}?subject=${subject}&body=${body}`;
+      }
+
+      toast.success(`Access granted to ${newEmail}!`);
       setOpenAdd(false);
       setNewEmail('');
-      setNewName('');
-      setNewPassword('');
       loadData();
     } catch (err: any) {
-      setError(err.message || 'Failed to create user');
+      if (err.code === '23505') toast.error("User is already in your team!");
+      else toast.error(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('Permanently erase this network operative?')) {
-      try {
-        await fetchApi(`/users/${id}`, { method: 'DELETE' });
-        loadData();
-      } catch (err: any) {
-        alert(err.message || 'Failed to delete');
-      }
-    }
-  };
-
-  const handleBulkShare = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!shareUser) return;
-    setError('');
+  const handleRemove = async (email: string) => {
     try {
-      const payload: any = {
-        share_all: bulkShareCategory === 'all',
-        access_level: 'view_only'
-      };
-      if (bulkShareCategory !== 'all') {
-        payload.category_id = bulkShareCategory;
-      }
-      const res = await fetchApi(`/users/${shareUser.id}/bulk-share`, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-      alert(res.message || 'Shared successfully');
-      setShareUser(null);
+      const { error } = await supabase.from('team_members').delete().eq('member_email', email);
+      if (error) throw error;
+      await logActivity('Revoked Access', 'user', undefined, { email });
+      toast.success("User removed");
+      loadData();
     } catch (err: any) {
-      setError(err.message || 'Failed to share');
-    }
-  };
-
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resetPasswordUser || !newPassword) return;
-    setError('');
-    try {
-      const res = await fetchApi(`/users/${resetPasswordUser.id}/reset-password`, {
-        method: 'PUT',
-        body: JSON.stringify({ new_password: newPassword })
-      });
-      alert(res.message || 'Password reset successfully');
-      setResetPasswordUser(null);
-      setNewPassword('');
-    } catch (err: any) {
-      setError(err.message || 'Failed to reset password');
+      toast.error(err.message);
     }
   };
 
   return (
     <div className="w-full">
-      <div className="mb-12 border-b border-white/10 pb-6 flex justify-between items-end">
-        <div className="flex items-center gap-4">
-          <UsersIcon size={32} className="text-white/50" />
-          <div>
-            <span className="text-white/50 tracking-[0.2em] text-[10px] uppercase font-display block">Team Management</span>
-            <h2 className="text-4xl font-serif">System Users</h2>
-          </div>
-        </div>
-        <button 
-          onClick={() => setOpenAdd(true)}
-          className="border border-white/30 hover:border-white px-6 py-3 rounded-full text-xs font-display uppercase tracking-widest transition-all hover:bg-white hover:text-black flex items-center gap-2 cursor-pointer bg-transparent text-white"
-        >
-          <Plus size={14} /> Add Operative
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4">
-        {users.length === 0 && <p className="text-white/40 italic font-serif">Access restricted or network empty.</p>}
-        {users.map((user: any, i) => (
-          <motion.div 
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: i * 0.1 }}
-            key={user.id} 
-            className="flex items-center justify-between p-6 border border-white/10 bg-black/40 backdrop-blur-md hover:bg-white/5 transition-colors"
-          >
-            <div>
-              <h3 className="font-serif text-2xl">{user.email}</h3>
-              <span className="text-white/40 font-display text-xs tracking-widest uppercase mt-2 block">
-                Role ID: {user.role_id}
-              </span>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="px-4 py-2 border border-emerald-500/30 text-emerald-400 font-display text-[10px] uppercase tracking-widest rounded-full">
-                {user.is_active ? 'Active Node' : 'Suspended'}
-              </div>
-              <button onClick={() => setResetPasswordUser(user)} className="text-white/40 hover:text-amber-400 transition-colors bg-transparent border-none cursor-pointer" title="Reset Password">
-                <Key size={16} />
-              </button>
-              <button onClick={() => setShareUser(user)} className="text-white/40 hover:text-indigo-400 transition-colors bg-transparent border-none cursor-pointer" title="Bulk Share Vaults">
-                <Share2 size={16} />
-              </button>
-              <button onClick={() => handleDelete(user.id)} className="text-white/20 hover:text-red-500 transition-colors bg-transparent border-none cursor-pointer">
-                <Trash2 size={16} />
-              </button>
-            </div>
-          </motion.div>
-        ))}
-      </div>
-
       <AnimatePresence>
-        {resetPasswordUser && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg bg-[#0a0a0a]/90 backdrop-blur-xl border border-white/10 p-8 relative"
-            >
-              <button onClick={() => { setResetPasswordUser(null); setNewPassword(''); }} className="absolute top-6 right-6 text-white/40 hover:text-white cursor-pointer bg-transparent border-none">×</button>
-              <h2 className="font-serif text-2xl border-b border-white/10 pb-4 mb-6">Security Override</h2>
-              {error && <div className="mb-6 p-3 border border-red-500/30 bg-red-500/10 text-red-400 text-sm font-display">{error}</div>}
-              
-              <p className="text-white/60 text-sm mb-6 font-display">
-                Initialize new security passphrase for <strong>{resetPasswordUser.email}</strong>.
-              </p>
-
-              <form onSubmit={handleResetPassword} className="space-y-6">
-                <div>
-                  <label className="text-[10px] uppercase tracking-[0.15em] text-white/40 block mb-1 font-display">New Passphrase</label>
-                  <input type="password" required value={newPassword} onChange={e => setNewPassword(e.target.value)} className="w-full bg-transparent border-b border-white/20 px-0 py-3 text-white focus:outline-none focus:border-white transition-colors font-mono text-sm" placeholder="••••••••" />
-                </div>
-                
-                <button type="submit" className="w-full py-4 border border-amber-500/50 hover:bg-amber-500/20 text-amber-400 hover:text-amber-300 transition-colors font-display uppercase tracking-widest text-xs mt-8 bg-transparent cursor-pointer">
-                  Execute Override
-                </button>
-              </form>
-            </motion.div>
-          </div>
-        )}
-
-        {shareUser && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg bg-[#0a0a0a]/90 backdrop-blur-xl border border-white/10 p-8 relative"
-            >
-              <button onClick={() => setShareUser(null)} className="absolute top-6 right-6 text-white/40 hover:text-white cursor-pointer bg-transparent border-none">×</button>
-              <h2 className="font-serif text-2xl border-b border-white/10 pb-4 mb-6">Bulk Distribution: {shareUser.email}</h2>
-              {error && <div className="mb-6 p-3 border border-red-500/30 bg-red-500/10 text-red-400 text-sm font-display">{error}</div>}
-              
-              <p className="text-white/60 text-sm mb-6 font-display">
-                Select a specific Taxonomy, or share your entire vault with this operative.
-              </p>
-
-              <form onSubmit={handleBulkShare} className="space-y-6">
-                <div>
-                  <label className="text-[10px] uppercase tracking-[0.15em] text-white/40 block mb-1 font-display">Taxonomy to Share</label>
-                  <select required value={bulkShareCategory} onChange={e => setBulkShareCategory(e.target.value)} className="w-full bg-transparent border-b border-white/20 px-0 py-3 text-white focus:outline-none focus:border-white transition-colors font-display text-sm cursor-pointer [&>option]:bg-[#111] [&>option]:text-white">
-                    <option value="all">EVERYTHING (FULL VAULT)</option>
-                    {categories.map((c: any) => <option key={c.id} value={c.id}>{c.name.toUpperCase()}</option>)}
-                  </select>
-                </div>
-                
-                <button type="submit" className="w-full py-4 border border-indigo-500/50 hover:bg-indigo-500/20 text-indigo-400 hover:text-indigo-300 transition-colors font-display uppercase tracking-widest text-xs mt-8 bg-transparent cursor-pointer">
-                  Establish Streams
-                </button>
-              </form>
-            </motion.div>
-          </div>
-        )}
-
         {openAdd && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg bg-[#0a0a0a]/90 backdrop-blur-xl border border-white/10 p-8 relative"
-            >
-              <button onClick={() => setOpenAdd(false)} className="absolute top-6 right-6 text-white/40 hover:text-white cursor-pointer bg-transparent border-none">×</button>
-              <h2 className="font-serif text-2xl border-b border-white/10 pb-4 mb-6">Authorize Operative</h2>
-              {error && <div className="mb-6 p-3 border border-red-500/30 bg-red-500/10 text-red-400 text-sm font-display">{error}</div>}
-              <form onSubmit={handleAdd} className="space-y-6">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-50 p-4">
+            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="bg-slate-900/90 border border-white/20 p-8 rounded-3xl w-full max-w-md shadow-2xl relative">
+              <button onClick={() => setOpenAdd(false)} className="absolute top-4 right-4 text-white/40 hover:text-white cursor-pointer bg-transparent border-none"><X size={20} /></button>
+              <h3 className="text-2xl font-serif font-bold text-white mb-6">Invite User</h3>
+              
+              <form onSubmit={handleAdd} className="space-y-4">
                 <div>
-                  <label className="text-[10px] uppercase tracking-[0.15em] text-white/40 block mb-1 font-display">Operative Name</label>
-                  <input required type="text" value={newName} onChange={e => setNewName(e.target.value)} className="w-full bg-transparent border-b border-white/20 px-0 py-3 text-white focus:outline-none focus:border-white transition-colors font-display text-sm" placeholder="John Doe" />
+                  <label className="block text-white/40 text-[10px] uppercase tracking-widest mb-2 font-display">Email Address</label>
+                  <input type="email" required value={newEmail} onChange={e => setNewEmail(e.target.value)} className="w-full bg-black/20 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-indigo-500 transition-colors" placeholder="colleague@example.com" />
                 </div>
-                <div>
-                  <label className="text-[10px] uppercase tracking-[0.15em] text-white/40 block mb-1 font-display">Email Address</label>
-                  <input required type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} className="w-full bg-transparent border-b border-white/20 px-0 py-3 text-white focus:outline-none focus:border-white transition-colors font-display text-sm" placeholder="operative@network.com" />
-                </div>
-                <div>
-                  <label className="text-[10px] uppercase tracking-[0.15em] text-white/40 block mb-1 font-display">Secure Password</label>
-                  <input required type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} className="w-full bg-transparent border-b border-white/20 px-0 py-3 text-white focus:outline-none focus:border-white transition-colors font-display text-sm" placeholder="••••••••••••" />
-                </div>
-                <div>
-                  <label className="text-[10px] uppercase tracking-[0.15em] text-white/40 block mb-1 font-display">Assigned Clearance</label>
-                  <select required value={newRoleId} onChange={e => setNewRoleId(e.target.value)} className="w-full bg-transparent border-b border-white/20 px-0 py-3 text-white focus:outline-none focus:border-white transition-colors font-display text-sm cursor-pointer [&>option]:bg-[#111] [&>option]:text-white">
-                    {roles.map((r: any) => <option key={r.id} value={r.id}>{r.name.toUpperCase()}</option>)}
-                  </select>
-                </div>
-                <button type="submit" className="w-full py-4 border border-white/30 hover:bg-white hover:text-black transition-colors font-display uppercase tracking-widest text-xs mt-8 bg-transparent cursor-pointer text-white">
-                  Grant Access
+                
+                <button type="submit" disabled={loading} className="w-full mt-4 py-3 bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-400 hover:to-purple-400 disabled:opacity-50 rounded-xl text-white font-display text-xs uppercase tracking-widest transition-all cursor-pointer shadow-lg shadow-purple-500/20">
+                  {loading ? 'Sending...' : 'Send Invite'}
                 </button>
               </form>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
+
+      <div className="mb-12 border-b border-white/10 pb-6 flex justify-between items-end flex-wrap gap-4">
+        <div>
+          <span className="text-white/50 tracking-[0.2em] text-[10px] uppercase font-display block">Team Management</span>
+          <h2 className="text-4xl font-serif bg-gradient-to-r from-blue-400 to-purple-400 text-transparent bg-clip-text">Users</h2>
+        </div>
+        <button onClick={() => setOpenAdd(true)} className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-400 hover:to-purple-400 border-none px-6 py-3 rounded-full text-xs font-display uppercase tracking-widest transition-all text-white flex items-center gap-2 cursor-pointer shadow-lg hover:shadow-purple-500/50">
+          <Plus size={14} /> Invite User
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="group flex flex-col justify-between relative p-6 border border-white/20 bg-white/10 backdrop-blur-xl hover:bg-white/20 transition-all cursor-default min-h-[160px] rounded-3xl shadow-xl">
+          <div>
+            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center mb-4 text-white font-bold font-serif">Me</div>
+            <h3 className="font-serif text-xl font-bold text-white tracking-tight">You (Owner)</h3>
+          </div>
+          <span className="text-white/40 font-display text-[10px] uppercase tracking-widest mt-4 block">Active</span>
+        </div>
+        
+        {users.map(u => (
+          <div key={u.id} className="group flex flex-col justify-between relative p-6 border border-white/20 bg-white/5 backdrop-blur-xl hover:bg-white/10 transition-all cursor-default min-h-[160px] rounded-3xl shadow-xl">
+            <button onClick={() => handleRemove(u.member_email)} className="absolute top-4 right-4 text-red-500/50 hover:text-red-400 bg-red-500/10 hover:bg-red-500/20 p-2 rounded-full transition-all cursor-pointer opacity-0 group-hover:opacity-100"><Trash2 size={14} /></button>
+            <div>
+              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-pink-500 flex items-center justify-center mb-4 text-white font-bold font-serif">{u.member_email.charAt(0).toUpperCase()}</div>
+              <h3 className="font-serif text-lg font-bold text-white tracking-tight break-all">{u.member_email}</h3>
+            </div>
+            <span className="text-white/40 font-display text-[10px] uppercase tracking-widest mt-4 block">Invited {new Date(u.created_at).toLocaleDateString()}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
