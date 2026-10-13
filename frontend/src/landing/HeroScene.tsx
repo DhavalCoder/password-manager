@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+
+const HeroGradient = lazy(() => import('./HeroGradient'));
 
 /** Cheap checks: should this visitor get 3D at all? (No WebGL probing here.) */
 function wants3D() {
@@ -20,28 +22,23 @@ function hasWebGL2() {
 const INTERACTIONS = ['pointermove', 'pointerdown', 'scroll', 'keydown', 'touchstart'] as const;
 
 /**
- * Decorative 3D "vault core" behind the hero demo. three.js is fetched only
- * after the visitor's first interaction, so it never competes with page load
- * (LCP / blocking time); the static design is complete without it.
+ * Slow WebGL brand gradient behind the hero (ShaderGradient on
+ * react-three-fiber). It is fetched only after the visitor's first
+ * interaction, so it never competes with page load; the static CSS
+ * background underneath is the complete design without it.
  */
 export function HeroScene() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     if (!wants3D()) return;
-    let cleanup: (() => void) | undefined;
     let cancelled = false;
     let started = false;
 
     const start = () => {
       INTERACTIONS.forEach((e) => window.removeEventListener(e, onFirstInteraction));
-      if (cancelled || !hasWebGL2()) return;
-      import('./vaultCore').then(({ mountVaultCore }) => {
-        if (cancelled || !canvasRef.current) return;
-        cleanup = mountVaultCore(canvasRef.current);
-        setReady(true);
-      });
+      if (!cancelled && hasWebGL2()) setReady(true);
     };
     function onFirstInteraction() {
       if (started) return;
@@ -54,16 +51,19 @@ export function HeroScene() {
     return () => {
       cancelled = true;
       INTERACTIONS.forEach((e) => window.removeEventListener(e, onFirstInteraction));
-      cleanup?.();
     };
   }, []);
 
+  // Fade in a beat after the canvas mounts so the first WebGL frame isn't a flash.
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => setShown(true), 400);
+    return () => window.clearTimeout(t);
+  }, [ready]);
+
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      // Anchored right so it never runs under the hero copy.
-      className={`pointer-events-none absolute -top-[22%] -right-[18%] h-[144%] w-[118%] transition-opacity duration-1000 ${ready ? 'opacity-100' : 'opacity-0'}`}
-    />
+    <div aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-[1500ms] ${shown ? 'opacity-70' : 'opacity-0'}`}>
+      {ready && <Suspense fallback={null}><HeroGradient /></Suspense>}
+    </div>
   );
 }

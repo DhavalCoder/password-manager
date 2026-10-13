@@ -10,22 +10,13 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
-      manifest: {
-        name: 'VaultGuru',
-        short_name: 'VaultGuru',
-        description: 'Zero-Knowledge Password Manager',
-        theme_color: '#030303',
-        background_color: '#030303',
-        display: 'standalone',
-        icons: [
-          {
-            src: 'favicon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any'
-          }
-        ]
-      }
+      workbox: {
+        // Landing-page extras (WebGL gradient, liquid glass/metal, film frames)
+        // load on demand; don't make every app install download them.
+        globIgnores: ['**/HeroGradient-*.js', '**/GlassCta-*.js', '**/LiquidMarkCanvas-*.js', '**/film/**'],
+      },
+      // index.html links /site.webmanifest; don't emit a second, conflicting one.
+      manifest: false,
     })
   ],
   build: {

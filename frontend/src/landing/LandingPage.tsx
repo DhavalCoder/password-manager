@@ -4,6 +4,8 @@ import {
 } from 'lucide-react';
 import { EncryptionDemo } from './EncryptionDemo';
 import { HeroScene } from './HeroScene';
+import { ScrollFilm } from './ScrollFilm';
+import { LiquidMark } from './LiquidMark';
 import { FAQ } from './content';
 
 // Plain <a> links on purpose: the landing page is its own tiny bundle, and
@@ -70,9 +72,10 @@ function Header() {
 
 function Hero() {
   return (
-    <section className="relative overflow-hidden">
+    <section className="vg-hero relative overflow-hidden">
+      <HeroScene />
       <div className="vg-grid absolute inset-0" aria-hidden="true" />
-      <div aria-hidden="true" className="absolute left-1/2 top-[-12rem] h-[34rem] w-[60rem] -translate-x-1/2 rounded-full bg-trust/40 blur-[120px]" />
+      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-ink-900" />
       <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 sm:px-6 pb-20 pt-16 md:pt-24 lg:grid-cols-[1.05fr_1fr]">
         <div>
           <p className="vg-rise m-0 mb-6 inline-flex items-center gap-2 rounded-full border border-secure-400/30 bg-secure-400/10 px-3 py-1 text-xs font-medium text-secure-300" style={{ ['--d' as string]: 0 }}>
@@ -102,10 +105,7 @@ function Hero() {
           </ul>
         </div>
         <div className="vg-rise relative" style={{ ['--d' as string]: 2 }}>
-          <HeroScene />
-          <div className="relative z-10">
-            <EncryptionDemo />
-          </div>
+          <EncryptionDemo />
         </div>
       </div>
     </section>
@@ -332,8 +332,8 @@ function Faq() {
 function FinalCta() {
   return (
     <section className="relative overflow-hidden">
-      <div aria-hidden="true" className="absolute left-1/2 top-1/2 h-80 w-[50rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-secure-500/10 blur-[100px]" />
       <div className="vg-reveal relative mx-auto max-w-3xl px-4 sm:px-6 py-28 text-center">
+        <LiquidMark className="mx-auto mb-10 h-32 w-32 sm:h-40 sm:w-40" />
         <h2 className="m-0 text-3xl sm:text-5xl font-bold tracking-tight text-white">Get your client logins out of the spreadsheet.</h2>
         <p className="m-0 mt-5 text-lg text-slate-400">Create your vault, import your sheet, and invite your team today.</p>
         <PrimaryCta className="mt-9" />
@@ -367,6 +367,7 @@ export function LandingPage() {
       <main id="main">
         <Hero />
         <Specs />
+        <ScrollFilm />
         <Problem />
         <HowItWorks />
         <Features />
