@@ -1,0 +1,15 @@
+{
+  "desktop": {
+    "count": 192,
+    "width": 1280,
+    "height": 720,
+    "path": "/film/d/%04d.webp?v=mv6ygol7"
+  },
+  "mobile": {
+    "count": 192,
+    "width": 720,
+    "height": 1280,
+    "path": "/film/m/%04d.webp?v=mv6ygol7"
+  },
+  "poster": "/film/poster.webp?v=mv6ygol7"
+}
