@@ -93,7 +93,7 @@ export function EncryptionDemo() {
   return (
     <div ref={rootRef} className="relative">
       <div aria-hidden="true" className="absolute -inset-8 rounded-[2.5rem] bg-trust-500/10 blur-3xl" />
-      <figure className="relative m-0 rounded-3xl border border-white/10 bg-ink-800/90 shadow-2xl shadow-black/40 overflow-hidden">
+      <figure className="relative m-0 rounded-3xl border border-white/10 bg-ink-800/65 backdrop-blur-md shadow-2xl shadow-black/40 overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/5 bg-ink-850/80">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span className="h-2.5 w-2.5 rounded-full bg-secure-400" aria-hidden="true" />

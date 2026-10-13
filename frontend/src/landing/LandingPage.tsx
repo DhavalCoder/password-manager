@@ -1,8 +1,9 @@
 import {
-  ArrowRight, Briefcase, Clock, Download, FileSpreadsheet, History, KeyRound, Lock, ScrollText,
+  ArrowRight, Briefcase, Check, Clock, Download, FileSpreadsheet, History, KeyRound, Lock, ScrollText, X,
   Shield, ShieldCheck, Share2, Smartphone, Users,
 } from 'lucide-react';
 import { EncryptionDemo } from './EncryptionDemo';
+import { HeroScene } from './HeroScene';
 import { FAQ } from './content';
 
 // Plain <a> links on purpose: the landing page is its own tiny bundle, and
@@ -100,8 +101,11 @@ function Hero() {
             ))}
           </ul>
         </div>
-        <div className="vg-rise" style={{ ['--d' as string]: 2 }}>
-          <EncryptionDemo />
+        <div className="vg-rise relative" style={{ ['--d' as string]: 2 }}>
+          <HeroScene />
+          <div className="relative z-10">
+            <EncryptionDemo />
+          </div>
         </div>
       </div>
     </section>
@@ -147,8 +151,8 @@ function Problem() {
       <ul className="vg-stagger m-0 mt-12 grid gap-4 p-0 list-none md:grid-cols-2">
         {PAINS.map((p, i) => (
           <li key={p.before} style={{ ['--i' as string]: i }} className="rounded-2xl border border-white/10 bg-ink-850 p-5">
-            <p className="m-0 flex items-start gap-3 text-slate-400"><span className="mt-0.5 text-red-400" aria-hidden="true">✕</span><span><span className="sr-only">Before: </span>{p.before}</span></p>
-            <p className="m-0 mt-3 flex items-start gap-3 font-medium text-white"><span className="mt-0.5 text-secure-400" aria-hidden="true">✓</span><span><span className="sr-only">With VaultGuru: </span>{p.after}</span></p>
+            <p className="m-0 flex items-start gap-3 text-slate-400"><X size={16} className="mt-1 shrink-0 text-red-400" aria-hidden="true" /><span><span className="sr-only">Before: </span>{p.before}</span></p>
+            <p className="m-0 mt-3 flex items-start gap-3 font-medium text-white"><Check size={16} className="mt-1 shrink-0 text-secure-400" aria-hidden="true" /><span><span className="sr-only">With VaultGuru: </span>{p.after}</span></p>
           </li>
         ))}
       </ul>
