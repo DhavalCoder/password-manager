@@ -6,14 +6,14 @@ import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { NamedItem, TaxonomyTable, createNamed, deleteNamed, isMissingTable, loadNamed, updateNamed } from '../lib/taxonomy';
 import { Modal } from './Modal';
-import { Button, PageHeader, inputBase } from './ui';
+import { Button, EmptyState, Field, IconButton, Notice, PageHeader, Skeleton, TextArea, TextInput } from './ui';
+import { iconAnim } from './ui/iconAnim';
 
 const COPY = {
   categories: { singular: 'category', title: 'Categories', icon: Folder, param: 'category', blurb: 'Group items by what they are, e.g. Work, Social, Infrastructure.' },
   clients: { singular: 'client', title: 'Clients', icon: Briefcase, param: 'client', blurb: 'Keep each client\'s logins, keys and notes together.' },
 } as const;
 
-const inputClass = inputBase;
 
 type Editing = { item: NamedItem | null } | null;
 
@@ -113,32 +113,34 @@ export function TaxonomyManager({ table }: { table: TaxonomyTable }) {
       />
 
       {missing ? (
-        <p className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-sm">
-          {copy.title} need the latest database update (migration 20261013000000).
-        </p>
+        <Notice>{copy.title} need the latest database update (migration 20261013000000).</Notice>
       ) : loading ? (
-        <p className="text-slate-400 italic">Decrypting...</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Decrypting">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div>
       ) : items.length === 0 ? (
-        <div className="text-center py-16 border border-dashed border-white/15 rounded-2xl">
-          <p className="text-slate-400 text-xl mb-4">No {copy.title.toLowerCase()} yet.</p>
-          <button onClick={() => openEditor(null)} className="border border-white/20 hover:border-white/60 px-4 py-2 rounded-full text-sm font-semibold bg-transparent text-slate-300 cursor-pointer inline-flex items-center gap-2"><Plus size={12} /> Create one</button>
-        </div>
+        <EmptyState
+          icon={Icon}
+          title={`No ${copy.title.toLowerCase()} yet`}
+          description={copy.blurb}
+          action={<Button variant="primary" icon={Plus} onClick={() => openEditor(null)}>New {copy.singular}</Button>}
+        />
       ) : (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 list-none p-0 m-0">
+        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => {
             const count = counts.get(item.id) || 0;
             return (
-              <li key={item.id} className="p-5 border border-white/15 bg-white/5 hover:bg-white/10 rounded-2xl transition-colors flex items-start gap-3">
-                <button onClick={() => navigate(`/?${copy.param}=${item.id}`)} className="flex items-start gap-4 flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer p-0">
-                  <span className="p-2.5 bg-secure-400/20 rounded-2xl shrink-0"><Icon size={20} className="text-secure-400" /></span>
+              <li key={item.id} className="group flex items-start gap-1 rounded-2xl border border-white/[0.08] bg-ink-750/70 p-2 transition-colors duration-200 hover:border-white/15 hover:bg-ink-750">
+                <button onClick={() => navigate(`/?${copy.param}=${item.id}`)} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3.5 rounded-xl p-3 text-left">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secure-400/10 text-secure-300">
+                    <Icon size={18} aria-hidden="true" data-anim={iconAnim(Icon)} />
+                  </span>
                   <span className="min-w-0">
-                    <span className="block text-xl text-white truncate">{item.name}</span>
-                    <span className="text-slate-400 text-xs">{count} item{count === 1 ? '' : 's'}</span>
-                    {item.notes && <span className="block text-slate-400 text-xs mt-1 line-clamp-2">{item.notes}</span>}
+                    <span className="block truncate text-[15px] font-semibold text-white">{item.name}</span>
+                    <span className="text-xs text-slate-400">{count} item{count === 1 ? '' : 's'}</span>
+                    {item.notes && <span className="mt-1 block text-xs text-slate-400 line-clamp-2">{item.notes}</span>}
                   </span>
                 </button>
-                <button onClick={() => openEditor(item)} aria-label={`Edit ${item.name}`} className="text-slate-400 hover:text-white bg-transparent border-none cursor-pointer p-2"><Pencil size={14} /></button>
-                <button onClick={() => setDeleting(item)} aria-label={`Delete ${item.name}`} className="text-slate-400 hover:text-red-400 bg-transparent border-none cursor-pointer p-2"><Trash2 size={14} /></button>
+                <IconButton icon={Pencil} label={`Edit ${item.name}`} onClick={() => openEditor(item)} className="mt-2.5" />
+                <IconButton icon={Trash2} label={`Delete ${item.name}`} tone="danger" onClick={() => setDeleting(item)} className="mt-2.5" />
               </li>
             );
           })}
@@ -147,32 +149,28 @@ export function TaxonomyManager({ table }: { table: TaxonomyTable }) {
 
       {editing && (
         <Modal title={editing.item ? `Edit ${copy.singular}` : `New ${copy.singular}`} onClose={() => setEditing(null)} size="sm">
-          <form onSubmit={save} className="space-y-4">
-            <label className="block">
-              <span className="text-xs text-slate-300 block mb-1.5">Name</span>
-              <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={inputClass} />
-            </label>
+          <form onSubmit={save} className="space-y-5">
+            <Field label="Name">
+              {(props) => <TextInput {...props} autoFocus required value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />}
+            </Field>
             {table === 'clients' && (
-              <label className="block">
-                <span className="text-xs text-slate-300 block mb-1.5">Notes (optional)</span>
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className={`${inputClass} resize-y`} placeholder="Contact, contract, anything useful" />
-              </label>
+              <Field label="Notes (optional)">
+                {(props) => <TextArea {...props} value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Contact, contract, anything useful" />}
+              </Field>
             )}
-            <button type="submit" disabled={busy || !name.trim()} className="w-full py-3 rounded-xl bg-secure-400 hover:bg-secure-500 text-white text-sm border-none cursor-pointer disabled:opacity-50">
-              {busy ? 'Encrypting...' : 'Save'}
-            </button>
+            <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()} block>{busy ? 'Encrypting...' : 'Save'}</Button>
           </form>
         </Modal>
       )}
 
       {deleting && (
         <Modal title={`Delete "${deleting.name}"?`} onClose={() => setDeleting(null)} size="sm" tone="danger">
-          <p className="text-slate-300 text-sm mb-6">
-            The {copy.singular} is removed. Its {counts.get(deleting.id) || 0} item(s) stay in your vault without a {copy.singular}.
+          <p className="m-0 mb-6 text-sm text-slate-300">
+            The {copy.singular} is removed. Its {counts.get(deleting.id) || 0} item{(counts.get(deleting.id) || 0) === 1 ? '' : 's'} stay in your vault without a {copy.singular}.
           </p>
           <div className="flex gap-3">
-            <button onClick={() => setDeleting(null)} className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-white text-sm font-semibold border-none cursor-pointer">Cancel</button>
-            <button onClick={remove} disabled={busy} className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 rounded-xl text-white text-sm font-semibold border-none cursor-pointer disabled:opacity-50">Delete</button>
+            <Button onClick={() => setDeleting(null)} block>Cancel</Button>
+            <Button variant="danger" icon={Trash2} loading={busy} onClick={remove} block>Delete</Button>
           </div>
         </Modal>
       )}

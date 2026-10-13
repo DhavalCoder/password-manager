@@ -5,10 +5,8 @@ import { supabase, logActivity } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { Credential, verifyMasterPassword } from '../../lib/vault';
 import { Modal } from '../Modal';
-import { inputBase } from '../ui';
-
-const inputClass = inputBase;
-const buttonBase = 'flex-1 px-4 py-3 rounded-xl text-white text-sm font-semibold transition-colors cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed';
+import { Download, Trash2 } from 'lucide-react';
+import { Button, Field, Notice, PasswordInput, TextInput } from '../ui';
 
 /** Shared "confirm with master password" form body. */
 function useMasterPasswordCheck() {
@@ -27,10 +25,9 @@ function useMasterPasswordCheck() {
     }
   };
   const field = (
-    <div className="mb-5">
-      <label htmlFor="confirm-master" className="block text-slate-400 text-xs font-medium mb-2 ">Master password</label>
-      <input id="confirm-master" type="password" autoFocus autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
-    </div>
+    <Field label="Master password">
+      {(props) => <PasswordInput {...props} autoFocus autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />}
+    </Field>
   );
   return { password, busy, setBusy, check, field };
 }
@@ -74,16 +71,16 @@ export function ExportDialog({ credentials, labels, onClose }: {
   };
 
   return (
-    <Modal title="Export Vault" onClose={onClose} size="sm">
-      <form onSubmit={submit}>
-        <p className="text-slate-300 text-sm mb-5">
+    <Modal title="Export vault" onClose={onClose} size="sm">
+      <form onSubmit={submit} className="space-y-5">
+        <Notice>
           This downloads <strong className="text-white">{active.length} items as an unencrypted CSV</strong>. Anyone with the file can read every password.
           Store it somewhere safe and delete it when you're done.
-        </p>
+        </Notice>
         {field}
         <div className="flex gap-3">
-          <button type="button" onClick={onClose} className={`${buttonBase} bg-white/5 hover:bg-white/10`}>Cancel</button>
-          <button type="submit" disabled={!password || busy} className={`${buttonBase} bg-secure-400 hover:bg-secure-500`}>{busy ? 'Checking...' : 'Download CSV'}</button>
+          <Button onClick={onClose} block>Cancel</Button>
+          <Button type="submit" variant="primary" icon={Download} loading={busy} disabled={!password} block>{busy ? 'Checking...' : 'Download CSV'}</Button>
         </div>
       </form>
     </Modal>
@@ -116,17 +113,16 @@ export function DeleteVaultDialog({ onClose, onDeleted }: { onClose: () => void;
   };
 
   return (
-    <Modal title="Delete Entire Vault?" onClose={onClose} size="sm" tone="danger">
-      <form onSubmit={submit}>
-        <p className="text-slate-300 text-sm mb-5">Every item and folder in your vault will be permanently deleted. This cannot be undone. Items you shared with others stay in their inbox.</p>
+    <Modal title="Delete entire vault?" onClose={onClose} size="sm" tone="danger">
+      <form onSubmit={submit} className="space-y-5">
+        <Notice tone="red">Every item and folder in your vault will be permanently deleted. This cannot be undone. Items you shared with others stay in their inbox.</Notice>
         {field}
-        <div className="mb-6">
-          <label htmlFor="nuke-phrase" className="block text-slate-400 text-xs font-medium mb-2 ">Type "{NUKE_PHRASE}" to confirm</label>
-          <input id="nuke-phrase" value={phrase} onChange={(e) => setPhrase(e.target.value)} className={inputClass} autoComplete="off" />
-        </div>
+        <Field label={`Type "${NUKE_PHRASE}" to confirm`}>
+          {(props) => <TextInput {...props} value={phrase} onChange={(e) => setPhrase(e.target.value)} autoComplete="off" />}
+        </Field>
         <div className="flex gap-3">
-          <button type="button" onClick={onClose} className={`${buttonBase} bg-white/5 hover:bg-white/10`}>Cancel</button>
-          <button type="submit" disabled={phrase !== NUKE_PHRASE || !password || busy} className={`${buttonBase} bg-red-500 hover:bg-red-600`}>{busy ? 'Deleting...' : 'Delete Everything'}</button>
+          <Button onClick={onClose} block>Cancel</Button>
+          <Button type="submit" variant="danger" icon={Trash2} loading={busy} disabled={phrase !== NUKE_PHRASE || !password} block>{busy ? 'Deleting...' : 'Delete everything'}</Button>
         </div>
       </form>
     </Modal>

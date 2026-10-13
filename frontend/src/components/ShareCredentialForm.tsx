@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { generateVaultKey, encryptItemData, importPublicKey, encryptWithPublicKey } from '../lib/crypto';
 import { Credential, toSharePayload } from '../lib/vault';
-import { inputBase } from './ui';
+import { Lock, Send } from 'lucide-react';
+import { Button, Field, Notice, TextInput } from './ui';
 
 export function ShareCredentialForm({ credential, onSuccess }: { credential: Credential, onSuccess: () => void }) {
   const [email, setEmail] = useState('');
@@ -59,8 +60,8 @@ export function ShareCredentialForm({ credential, onSuccess }: { credential: Cre
 
       setSuccess(
         notificationError
-          ? `Credential shared with ${email}, but the email notification could not be sent.`
-          : `Credential shared with ${email} securely!`
+          ? `Shared with ${email}. The email notification couldn't be sent, so let them know it's in their Inbox.`
+          : `Shared with ${email}. It's waiting in their Inbox.`
       );
       setEmail('');
       onSuccess();
@@ -71,26 +72,23 @@ export function ShareCredentialForm({ credential, onSuccess }: { credential: Cre
     }
   };
 
-  const inputClass = inputBase;
-  const labelClass = 'block mb-1.5 text-sm font-medium text-slate-200';
-
   return (
     <form onSubmit={handleShare} className="space-y-5">
-      {error && <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-red-200 text-sm backdrop-blur-md">{error}</div>}
-      {success && <div className="p-4 rounded-xl border border-secure-500/30 bg-secure-500/10 text-secure-200 text-sm backdrop-blur-md">{success}</div>}
-      
-      <div>
-        <label className={labelClass}>Share with Email</label>
-        <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={inputClass} placeholder="colleague@example.com" />
-      </div>
-      
-      <p className="text-xs text-slate-400 leading-relaxed font-mono mt-2">
-        Zero-Knowledge Guarantee: The credential will be encrypted locally with a one-time Item Key, which is then encrypted using the recipient's RSA Public Key.
+      {error && <Notice tone="red">{error}</Notice>}
+      {success && <Notice tone="green">{success}</Notice>}
+
+      <Field label="Recipient's email" hint="They need a VaultGuru account with an unlocked vault.">
+        {(props) => <TextInput {...props} required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@company.com" />}
+      </Field>
+
+      <p className="m-0 flex gap-2 text-xs leading-relaxed text-slate-400">
+        <Lock size={14} className="mt-0.5 shrink-0 text-secure-300" aria-hidden="true" />
+        Encrypted on this device with a one-time key that only the recipient's private key can open. VaultGuru never sees the contents.
       </p>
 
-      <button disabled={isLoading} type="submit" className="w-full py-3.5 rounded-xl bg-secure-400 hover:bg-secure-300 !text-secure-950 text-white font-medium text-sm transition-all shadow-sm shadow-secure-500/20 disabled:opacity-50 mt-6 cursor-pointer">
-        {isLoading ? 'Encrypting & Sharing...' : 'Securely Share'}
-      </button>
+      <Button type="submit" variant="primary" icon={Send} loading={isLoading} block>
+        {isLoading ? 'Encrypting and sharing...' : 'Share securely'}
+      </Button>
     </form>
   );
 }

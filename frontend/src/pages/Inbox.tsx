@@ -7,15 +7,13 @@ import { decryptWithPrivateKey, decryptItemDataV2 } from '../lib/crypto';
 import { Credential, CredentialType, encryptCredentialFields } from '../lib/vault';
 import { CredentialCard } from '../components/vault/CredentialCard';
 import { ensureNamed, loadNamed } from '../lib/taxonomy';
-import { PageHeader } from '../components/ui';
+import { Button, EmptyState, IconButton, Notice, PageHeader, Skeleton } from '../components/ui';
 
 interface Share {
   id: string;
   senderEmail: string;
   credential: Credential;
 }
-
-const actionButton = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-transparent border-none cursor-pointer transition-colors';
 
 /** Shared share-payload JSON → in-memory credential shape. */
 function fromSharePayload(id: string, createdAt: string, data: Record<string, unknown>): Credential {
@@ -109,15 +107,15 @@ export default function Inbox() {
       <PageHeader eyebrow="Shared with you" title="Inbox" icon={InboxIcon} description="Items colleagues shared with you, end-to-end encrypted. Save any of them to your own vault." />
 
       {failedCount > 0 && (
-        <p className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-sm">
-          {failedCount} shared item(s) couldn't be decrypted. They may have been sent to an older key. Ask the sender to share again.
-        </p>
+        <div className="mb-6"><Notice>
+          {failedCount} shared item{failedCount === 1 ? '' : 's'} couldn't be decrypted. They may have been sent to an older key. Ask the sender to share again.
+        </Notice></div>
       )}
 
       {loading ? (
-        <p className="text-slate-400 italic">Decrypting shared items...</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" aria-label="Decrypting shared items">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-48" />)}</div>
       ) : shares.length === 0 ? (
-        <p className="text-slate-400 italic text-xl">Nothing has been shared with you yet.</p>
+        <EmptyState icon={InboxIcon} title="Nothing shared with you yet" description="When a colleague shares an item with you, it arrives here encrypted to your key." />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {shares.map((share) => (
@@ -128,8 +126,8 @@ export default function Inbox() {
               label={`From ${share.senderEmail}`}
               actions={
                 <>
-                  <button onClick={() => saveToVault(share)} className={`${actionButton} text-secure-300 hover:bg-secure-400/10`}><Save size={14} /> Save to my vault</button>
-                  <button onClick={() => dismiss(share)} aria-label="Remove from inbox" className={`${actionButton} text-slate-400 hover:text-red-400 hover:bg-red-500/10`}><Trash2 size={14} /></button>
+                  <Button size="sm" variant="ghost" icon={Save} onClick={() => saveToVault(share)} className="text-secure-300 hover:text-secure-200">Save to my vault</Button>
+                  <IconButton icon={Trash2} label="Remove from inbox" tone="danger" onClick={() => dismiss(share)} />
                 </>
               }
             />

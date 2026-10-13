@@ -3,19 +3,17 @@ import { CheckCircle2, Clock, Copy, Mail, RefreshCw, Send, Trash2, UserCheck, Us
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { Team, canManageItems, loadTeams, unwrapTeamKey } from '../lib/teams';
-import { PageHeader, inputBase } from '../components/ui';
+import { Badge, Button, Card, EmptyState, Field, IconButton, Notice, PageHeader, Select, Skeleton, TextInput } from '../components/ui';
 import {
   Invite, completeInvite, createInvite, describeEmailOutcome, inviteLink, loadInvites, revokeInvite, sendInviteEmail,
 } from '../lib/invites';
 
-const inputClass = inputBase;
-const action = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-transparent border-none cursor-pointer text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-40';
 
 const STATUS = {
-  waiting: { label: 'Waiting for sign-up', icon: Clock, className: 'text-amber-300 bg-amber-500/10' },
-  ready: { label: 'Signed up: ready to add', icon: UserCheck, className: 'text-secure-300 bg-secure-500/10' },
-  joined: { label: 'Signed up', icon: CheckCircle2, className: 'text-slate-300 bg-white/5' },
-} as const;
+  waiting: { label: 'Waiting for sign-up', icon: Clock, tone: 'amber' },
+  ready: { label: 'Signed up: ready to add', icon: UserCheck, tone: 'green' },
+  joined: { label: 'Signed up', icon: CheckCircle2, tone: 'neutral' },
+} as const satisfies Record<string, { label: string; icon: typeof Clock; tone: 'amber' | 'green' | 'neutral' }>;
 
 export default function Users() {
   const { user, privateKey } = useAuth();
@@ -125,72 +123,68 @@ export default function Users() {
       />
 
       {needsMigration && (
-        <p className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-sm">
-          Invitations need the latest database update (migration 20261013000002_invites).
-        </p>
+        <div className="mb-6"><Notice>Invitations need the latest database update (migration 20261013000002_invites).</Notice></div>
       )}
 
-      <form onSubmit={submit} className="mb-10 p-5 md:p-6 rounded-2xl border border-white/10 bg-white/5 grid grid-cols-1 md:grid-cols-[1fr_auto_auto_auto] gap-3 items-end">
-        <label className="block">
-          <span className="text-xs text-slate-300 block mb-1.5">Email</span>
-          <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@company.com" className={inputClass} />
-        </label>
-        <label className="block">
-          <span className="text-xs text-slate-300 block mb-1.5">Team (optional)</span>
-          <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className={`${inputClass} appearance-none md:w-48`}>
-            <option value="" className="bg-ink-800">No team</option>
-            {manageableTeams.map((t) => <option key={t.id} value={t.id} className="bg-ink-800">{t.name}</option>)}
-          </select>
-        </label>
-        {selectedTeam?.role === 'owner' && (
-          <label className="block">
-            <span className="text-xs text-slate-300 block mb-1.5">Role</span>
-            <select value={role} onChange={(e) => setRole(e.target.value as 'member' | 'admin')} className={`${inputClass} appearance-none md:w-40`}>
-              <option value="member" className="bg-ink-800">Member</option>
-              <option value="admin" className="bg-ink-800">Admin</option>
-            </select>
-          </label>
-        )}
-        <button type="submit" disabled={busy === 'new' || !email.trim()} className="h-11 px-5 rounded-xl bg-secure-400 hover:bg-secure-500 text-white text-sm font-semibold border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50">
-          <Send size={14} /> {busy === 'new' ? 'Sending...' : 'Invite'}
-        </button>
-      </form>
+      <Card className="mb-10 p-5 md:p-6">
+        <form onSubmit={submit} className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_auto_auto_auto]">
+          <Field label="Email">
+            {(props) => <TextInput {...props} required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@company.com" />}
+          </Field>
+          <Field label="Team (optional)">
+            {(props) => (
+              <Select {...props} value={teamId} onChange={(e) => setTeamId(e.target.value)} className="md:w-48">
+                <option value="" className="bg-ink-800">No team</option>
+                {manageableTeams.map((t) => <option key={t.id} value={t.id} className="bg-ink-800">{t.name}</option>)}
+              </Select>
+            )}
+          </Field>
+          {selectedTeam?.role === 'owner' && (
+            <Field label="Role">
+              {(props) => (
+                <Select {...props} value={role} onChange={(e) => setRole(e.target.value as 'member' | 'admin')} className="md:w-40">
+                  <option value="member" className="bg-ink-800">Member</option>
+                  <option value="admin" className="bg-ink-800">Admin</option>
+                </Select>
+              )}
+            </Field>
+          )}
+          <Button type="submit" variant="primary" icon={Send} loading={busy === 'new'} disabled={!email.trim()}>
+            {busy === 'new' ? 'Sending...' : 'Send invite'}
+          </Button>
+        </form>
+      </Card>
 
-      <h3 className="text-slate-400 text-xs font-medium mb-4">Invitations</h3>
+      <h2 className="m-0 mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">Invitations</h2>
       {loading ? (
-        <p className="text-slate-400 italic">Loading...</p>
+        <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-20" />)}</div>
       ) : invites.length === 0 ? (
-        <div className="text-center py-12 border border-dashed border-white/15 rounded-2xl">
-          <UserPlus size={28} className="mx-auto text-slate-400 mb-3" />
-          <p className="text-slate-400 m-0">No invitations yet.</p>
-        </div>
+        <EmptyState icon={UserPlus} title="No invitations yet" description="Invite a colleague above. Once they sign up, you can add them to a team in one click." />
       ) : (
-        <ul className="space-y-3 list-none p-0 m-0">
+        <ul className="m-0 list-none space-y-2 p-0">
           {invites.map((invite) => {
             const status = STATUS[invite.status];
             return (
-              <li key={invite.id} className="p-4 rounded-2xl bg-white/5 border border-white/10 flex flex-col md:flex-row md:items-center gap-3 justify-between">
+              <li key={invite.id} className="flex flex-col justify-between gap-3 rounded-2xl border border-white/[0.08] bg-ink-750/70 p-4 md:flex-row md:items-center">
                 <div className="min-w-0">
-                  <span className="text-white font-mono text-sm block truncate">{invite.email}</span>
-                  <span className="text-slate-400 text-xs">
+                  <span className="block truncate text-sm font-medium text-white">{invite.email}</span>
+                  <span className="text-xs text-slate-400">
                     {invite.teamId ? `${teamName(invite.teamId) ?? 'Team'} · ${invite.role}` : 'VaultGuru account only'}
                     {invite.sentAt && ` · emailed ${new Date(invite.sentAt).toLocaleDateString()}`}
                   </span>
                 </div>
-                <div className="flex items-center gap-1 flex-wrap">
-                  <span className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium mr-2 ${status.className}`}>
-                    <status.icon size={12} /> {status.label}
-                  </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="mr-2"><Badge tone={status.tone} icon={status.icon}>{status.label}</Badge></span>
                   {invite.status === 'ready' && (
-                    <button onClick={() => addToTeam(invite)} disabled={busy === invite.id} className={`${action} text-secure-300`}><UserPlus size={14} /> Add to team</button>
+                    <Button size="sm" variant="ghost" icon={UserPlus} loading={busy === invite.id} onClick={() => addToTeam(invite)} className="text-secure-300 hover:text-secure-200">Add to team</Button>
                   )}
                   {invite.status === 'waiting' && (
                     <>
-                      <button onClick={() => send(invite)} disabled={busy === invite.id} className={action}><Mail size={14} /> Resend</button>
-                      <button onClick={() => copyLink(invite.email)} className={action}><Copy size={14} /> Link</button>
+                      <Button size="sm" variant="ghost" icon={Mail} loading={busy === invite.id} onClick={() => send(invite)}>Resend</Button>
+                      <Button size="sm" variant="ghost" icon={Copy} onClick={() => copyLink(invite.email)}>Copy link</Button>
                     </>
                   )}
-                  <button onClick={() => revoke(invite)} aria-label={`Cancel invitation for ${invite.email}`} className={`${action} hover:text-red-400`}><Trash2 size={14} /></button>
+                  <IconButton icon={Trash2} label={`Cancel invitation for ${invite.email}`} tone="danger" onClick={() => revoke(invite)} />
                 </div>
               </li>
             );
@@ -198,7 +192,7 @@ export default function Users() {
         </ul>
       )}
       {invites.some((i) => i.status === 'waiting') && (
-        <button onClick={load} className={`${action} mt-4`}><RefreshCw size={12} /> Check status</button>
+        <div className="mt-4"><Button size="sm" variant="ghost" icon={RefreshCw} onClick={load}>Check status</Button></div>
       )}
     </div>
   );

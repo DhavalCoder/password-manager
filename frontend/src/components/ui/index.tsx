@@ -3,6 +3,7 @@
 // transitions, visible focus rings, 44px touch targets, labelled fields.
 import React, { forwardRef, useId, useState } from 'react';
 import { Eye, EyeOff, Loader2, type LucideIcon } from 'lucide-react';
+import { iconAnim } from './iconAnim';
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
 
@@ -42,7 +43,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cx(
-        'inline-flex items-center justify-center font-semibold transition-colors duration-200 cursor-pointer select-none',
+        'group inline-flex items-center justify-center font-semibold transition-colors duration-200 cursor-pointer select-none',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         BUTTON_VARIANTS[variant],
         BUTTON_SIZES[size],
@@ -51,7 +52,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       )}
       {...rest}
     >
-      {loading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : Icon && <Icon size={16} aria-hidden="true" />}
+      {loading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : Icon && <Icon size={16} aria-hidden="true" data-anim={iconAnim(Icon)} />}
       {children}
     </button>
   );
@@ -65,13 +66,13 @@ export function IconButton({ icon: Icon, label, tone = 'default', className, ...
       aria-label={label}
       title={label}
       className={cx(
-        'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors duration-200 cursor-pointer',
+        'group inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors duration-200 cursor-pointer',
         tone === 'danger' ? 'hover:bg-red-500/10 hover:text-red-300' : 'hover:bg-white/[0.08] hover:text-white',
         className,
       )}
       {...rest}
     >
-      <Icon size={16} aria-hidden="true" />
+      <Icon size={16} aria-hidden="true" data-anim={iconAnim(Icon)} />
     </button>
   );
 }
@@ -155,7 +156,7 @@ export function PageHeader({ title, description, eyebrow, actions, icon: Icon }:
       <div className="min-w-0">
         {eyebrow && <p className="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-secure-300">{eyebrow}</p>}
         <h1 className="m-0 flex items-center gap-3 text-2xl sm:text-3xl font-bold tracking-tight text-white">
-          {Icon && <Icon size={26} className="text-slate-400 shrink-0" aria-hidden="true" />}
+          {Icon && <Icon key={title} size={26} className="text-slate-400 shrink-0" aria-hidden="true" data-anim-in="draw" />}
           <span className="truncate">{title}</span>
         </h1>
         {description && <p className="m-0 mt-2 max-w-2xl text-[15px] text-slate-400">{description}</p>}
@@ -172,7 +173,7 @@ export function Card({ className, children, ...rest }: React.HTMLAttributes<HTML
 export function EmptyState({ icon: Icon, title, description, action }: { icon: LucideIcon; title: string; description?: string; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center">
-      <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.04] text-slate-400"><Icon size={22} aria-hidden="true" /></span>
+      <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.04] text-slate-400"><Icon size={22} aria-hidden="true" data-anim-in="float" /></span>
       <p className="m-0 text-base font-semibold text-white">{title}</p>
       {description && <p className="m-0 mt-1.5 max-w-sm text-sm text-slate-400">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -193,7 +194,7 @@ const BADGE_TONES: Record<BadgeTone, string> = {
 export function Badge({ tone = 'neutral', icon: Icon, children }: { tone?: BadgeTone; icon?: LucideIcon; children: React.ReactNode }) {
   return (
     <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', BADGE_TONES[tone])}>
-      {Icon && <Icon size={12} aria-hidden="true" />}
+      {Icon && <Icon size={12} aria-hidden="true" data-anim-in="pop" />}
       {children}
     </span>
   );

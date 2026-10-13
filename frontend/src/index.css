@@ -86,3 +86,50 @@
     }
   }
 }
+
+/* Animated icons. Lucide icons carry data-anim="<name>"; they play once when
+   their nearest .group is hovered or keyboard-focused. data-anim-in plays on
+   mount. Everything is transform/opacity only and off for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-anim] { transform-box: fill-box; transform-origin: center; }
+  .group:hover [data-anim], .group:focus-visible [data-anim] {
+    animation: var(--vg-icon-anim) 520ms cubic-bezier(.34, 1.56, .64, 1);
+  }
+  [data-anim='wiggle'] { --vg-icon-anim: vg-wiggle; }
+  [data-anim='bounce'] { --vg-icon-anim: vg-bounce; }
+  [data-anim='pop'] { --vg-icon-anim: vg-pop; }
+  [data-anim='spin'] { --vg-icon-anim: vg-spin; }
+  [data-anim='shake'] { --vg-icon-anim: vg-shake; }
+  [data-anim='nudge'] { --vg-icon-anim: vg-nudge; }
+  [data-anim='tilt'] { --vg-icon-anim: vg-tilt; }
+  [data-anim='rise'] { --vg-icon-anim: vg-rise; }
+  [data-anim='draw'] { --vg-icon-anim: vg-pop; }
+  .group:hover [data-anim='draw'] :is(path, line, polyline, circle, rect),
+  .group:focus-visible [data-anim='draw'] :is(path, line, polyline, circle, rect) {
+    stroke-dasharray: 80;
+    animation: vg-draw 700ms ease-out;
+  }
+
+  /* One-shot entrances. */
+  [data-anim-in='draw'] :is(path, line, polyline, polygon, circle, rect, ellipse) {
+    stroke-dasharray: 80;
+    animation: vg-draw 900ms cubic-bezier(.65, 0, .35, 1) both;
+  }
+  [data-anim-in='pop'] { animation: vg-pop-in 380ms cubic-bezier(.34, 1.56, .64, 1) both; transform-box: fill-box; transform-origin: center; }
+  [data-anim-in='float'] { animation: vg-float 3.2s ease-in-out infinite; }
+
+  /* Active sidebar/bottom-bar icon pops when the route changes. */
+  [aria-current='page'] [data-anim] { animation: vg-pop-in 380ms cubic-bezier(.34, 1.56, .64, 1); }
+}
+
+@keyframes vg-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -14deg; } 50% { rotate: 10deg; } 75% { rotate: -5deg; } }
+@keyframes vg-bounce { 0%, 100% { translate: 0 0; } 35% { translate: 0 -3px; } 65% { translate: 0 1px; } }
+@keyframes vg-pop { 0%, 100% { scale: 1; } 40% { scale: 1.22; } 70% { scale: .94; } }
+@keyframes vg-spin { from { rotate: 0deg; } to { rotate: 180deg; } }
+@keyframes vg-shake { 0%, 100% { translate: 0 0; } 20%, 60% { translate: -2px 0; } 40%, 80% { translate: 2px 0; } }
+@keyframes vg-nudge { 0%, 100% { translate: 0 0; } 45% { translate: 3px 0; } }
+@keyframes vg-tilt { 0%, 100% { rotate: 0deg; translate: 0 0; } 45% { rotate: -8deg; translate: 0 -2px; } }
+@keyframes vg-rise { 0%, 100% { translate: 0 0; } 40% { translate: 0 -3px; } }
+@keyframes vg-draw { from { stroke-dashoffset: 80; } to { stroke-dashoffset: 0; } }
+@keyframes vg-pop-in { 0% { scale: .6; opacity: 0; } 100% { scale: 1; opacity: 1; } }
+@keyframes vg-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }

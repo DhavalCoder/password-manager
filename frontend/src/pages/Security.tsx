@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { loadCredentials } from '../lib/vault';
 import zxcvbn from 'zxcvbn';
 import { ShieldAlert, ShieldCheck, AlertTriangle, Key, RefreshCw } from 'lucide-react';
-import { Button, Card, PageHeader } from '../components/ui';
+import { Badge, Button, Card, EmptyState, Notice, PageHeader } from '../components/ui';
 
 interface Analysis {
   id: string;
@@ -124,66 +124,58 @@ export default function Security() {
             </div>
 
             {breachCheckFailed && (
-              <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-sm">
-                The breach check couldn't reach Have I Been Pwned (offline or blocked), so compromised passwords may be missing. Try Rescan.
-              </div>
+              <Notice>The breach check couldn't reach Have I Been Pwned (offline or blocked), so compromised passwords may be missing. Try Rescan.</Notice>
             )}
 
             {analyzed.length === 0 && !breachCheckFailed && (
-              <p className="text-slate-400 text-center py-12">No passwords to scan yet.</p>
+              <EmptyState icon={Key} title="No passwords to scan yet" description="Add logins to your vault and they'll be checked here." />
             )}
 
             {analyzed.length > 0 && !breachCheckFailed && pwned.length === 0 && weak.length === 0 && reused.length === 0 && (
-              <div className="text-center py-16 bg-green-500/5 border border-green-500/20 rounded-2xl">
-                <ShieldCheck size={48} className="text-green-500 mx-auto mb-4" />
-                <h3 className="text-2xl text-green-400 mb-2">Your vault is in great shape!</h3>
-                <p className="text-green-400/60">No weak, reused, or compromised passwords found.</p>
+              <div className="flex flex-col items-center rounded-2xl border border-secure-400/20 bg-secure-400/[0.04] px-6 py-14 text-center">
+                <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-secure-400/10 text-secure-300">
+                  <ShieldCheck size={28} aria-hidden="true" data-anim-in="draw" />
+                </span>
+                <p className="m-0 text-lg font-semibold text-white">Your vault is in great shape</p>
+                <p className="m-0 mt-1.5 text-sm text-slate-400">No weak, reused or compromised passwords found.</p>
               </div>
             )}
 
-            {pwned.length > 0 && (
-              <div>
-                <h3 className="text-red-400 text-base font-semibold mb-4 flex items-center gap-2"><ShieldAlert size={16} /> Pwned Passwords (Change Immediately)</h3>
-                <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                  {pwned.map((a) => (
-                    <div key={a.id} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
-                      <span className="font-bold">{a.title}</span>
-                      <span className="text-red-400 text-xs font-mono bg-red-400/10 px-3 py-1 rounded-full">Exposed {a.pwnedCount.toLocaleString()} times</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {weak.length > 0 && (
-              <div>
-                <h3 className="text-orange-400 text-base font-semibold mb-4 flex items-center gap-2"><AlertTriangle size={16} /> Weak Passwords</h3>
-                <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                  {weak.map((a) => (
-                    <div key={a.id} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
-                      <span className="font-bold">{a.title}</span>
-                      <span className="text-orange-400 text-xs font-mono bg-orange-400/10 px-3 py-1 rounded-full">Score: {a.strength}/4</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            
-            {reused.length > 0 && (
-              <div>
-                <h3 className="text-yellow-400 text-base font-semibold mb-4 flex items-center gap-2"><Key size={16} /> Reused Passwords</h3>
-                <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                  {reused.map((a) => (
-                    <div key={a.id} className="p-4 border-b border-white/10 last:border-0">
-                      <span className="font-bold">{a.title}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <ResultList title="Compromised: change these first" icon={ShieldAlert} tone="text-red-300" items={pwned}
+              badge={(a) => <Badge tone="red">Seen in {a.pwnedCount.toLocaleString()} breaches</Badge>} />
+            <ResultList title="Weak passwords" icon={AlertTriangle} tone="text-amber-200" items={weak}
+              badge={(a) => <Badge tone="amber">Strength {a.strength}/4</Badge>} />
+            <ResultList title="Reused passwords" icon={Key} tone="text-trust-300" items={reused}
+              badge={() => <Badge tone="blue">Used on several items</Badge>} />
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+function ResultList({ title, icon: Icon, tone, items, badge }: {
+  title: string;
+  icon: typeof Key;
+  tone: string;
+  items: Analysis[];
+  badge: (a: Analysis) => React.ReactNode;
+}) {
+  if (!items.length) return null;
+  return (
+    <section>
+      <h2 className={`m-0 mb-3 flex items-center gap-2 text-sm font-semibold ${tone}`}>
+        <Icon size={16} aria-hidden="true" /> {title}
+        <span className="text-slate-400 font-normal">({items.length})</span>
+      </h2>
+      <Card className="divide-y divide-white/[0.06] overflow-hidden">
+        {items.map((a) => (
+          <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5">
+            <span className="min-w-0 truncate text-sm font-medium text-white">{a.title}</span>
+            {badge(a)}
+          </div>
+        ))}
+      </Card>
+    </section>
   );
 }

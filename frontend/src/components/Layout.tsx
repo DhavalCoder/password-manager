@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { VaultGate } from './VaultGate';
+import { iconAnim } from './ui/iconAnim';
 
 interface NavItem { path: string; label: string; icon: LucideIcon }
 
@@ -50,7 +51,7 @@ function SideLink({ item }: { item: NavItem }) {
     >
       {({ isActive }) => (
         <>
-          <item.icon size={17} className={isActive ? 'text-secure-300' : 'text-slate-500 group-hover:text-slate-300'} aria-hidden="true" />
+          <item.icon size={17} className={isActive ? 'text-secure-300' : 'text-slate-500 group-hover:text-slate-300'} aria-hidden="true" data-anim={iconAnim(item.icon)} />
           {item.label}
         </>
       )}
@@ -76,8 +77,8 @@ export function Layout() {
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/[0.06] bg-ink-950/60 backdrop-blur-xl lg:flex">
         <div className="flex h-16 items-center px-5">
-          <NavLink to="/" className="flex items-center gap-2.5 text-white no-underline font-semibold tracking-tight">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-secure-400 text-secure-950" aria-hidden="true"><Shield size={17} strokeWidth={2.5} /></span>
+          <NavLink to="/" className="group flex items-center gap-2.5 text-white no-underline font-semibold tracking-tight">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-secure-400 text-secure-950" aria-hidden="true"><Shield size={17} strokeWidth={2.5} data-anim="pop" /></span>
             VaultGuru
           </NavLink>
         </div>
@@ -92,12 +93,12 @@ export function Layout() {
         <div className="border-t border-white/[0.06] p-3">
           {user?.email && <p className="m-0 truncate px-3 pb-2 text-xs text-slate-400" title={user.email}>{user.email}</p>}
           {isUnlocked && (
-            <button onClick={lock} className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-300 hover:bg-white/[0.05] hover:text-white cursor-pointer">
-              <Lock size={17} aria-hidden="true" /> Lock vault
+            <button onClick={lock} className="group flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-300 hover:bg-white/[0.05] hover:text-white cursor-pointer">
+              <Lock size={17} aria-hidden="true" data-anim="shake" /> Lock vault
             </button>
           )}
-          <button onClick={signOut} className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-300 hover:bg-red-500/10 hover:text-red-300 cursor-pointer">
-            <LogOut size={17} aria-hidden="true" /> Sign out
+          <button onClick={signOut} className="group flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-300 hover:bg-red-500/10 hover:text-red-300 cursor-pointer">
+            <LogOut size={17} aria-hidden="true" data-anim="nudge" /> Sign out
           </button>
         </div>
       </aside>
@@ -131,18 +132,18 @@ export function Layout() {
               key={item.path}
               to={item.path}
               end={item.path === '/'}
-              className={({ isActive }) => `flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium no-underline ${isActive ? 'text-secure-300' : 'text-slate-400'}`}
+              className={({ isActive }) => `group flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium no-underline ${isActive ? 'text-secure-300' : 'text-slate-400'}`}
             >
-              <item.icon size={20} aria-hidden="true" />
+              <item.icon size={20} aria-hidden="true" data-anim={iconAnim(item.icon)} />
               {item.label}
             </NavLink>
           ))}
           <button
             onClick={() => setMoreOpen(true)}
             aria-expanded={moreOpen}
-            className="flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400 cursor-pointer"
+            className="group flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400 cursor-pointer"
           >
-            <Menu size={20} aria-hidden="true" /> More
+            <Menu size={20} aria-hidden="true" data-anim="pop" /> More
           </button>
         </div>
       </nav>
@@ -158,8 +159,8 @@ export function Layout() {
             </div>
             <div className="grid grid-cols-1 gap-0.5">
               {NAV_GROUPS.flatMap((g) => g.items).filter((i) => !MOBILE_PRIMARY.some((p) => p.path === i.path)).map((item) => <SideLink key={item.path} item={item} />)}
-              <button onClick={signOut} className="mt-2 flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-300 hover:bg-red-500/10 cursor-pointer">
-                <LogOut size={17} aria-hidden="true" /> Sign out
+              <button onClick={signOut} className="group mt-2 flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-300 hover:bg-red-500/10 cursor-pointer">
+                <LogOut size={17} aria-hidden="true" data-anim="nudge" /> Sign out
               </button>
             </div>
           </div>
