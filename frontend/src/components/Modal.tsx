@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -11,7 +12,10 @@ interface ModalProps {
 
 const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-2xl' };
 
-/** Accessible modal dialog: closes on Escape or backdrop click. */
+/**
+ * Accessible modal dialog: closes on Escape or backdrop click. Rendered into
+ * document.body so page stacking contexts (e.g. the mobile nav bar) can't cover it.
+ */
 export function Modal({ title, onClose, children, size = 'md', tone = 'default' }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -24,9 +28,9 @@ export function Modal({ title, onClose, children, size = 'md', tone = 'default' 
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -40,6 +44,7 @@ export function Modal({ title, onClose, children, size = 'md', tone = 'default' 
         <h2 className={`font-serif text-2xl pr-8 border-b border-white/10 pb-4 mb-6 ${tone === 'danger' ? 'text-red-400' : 'text-white'}`}>{title}</h2>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

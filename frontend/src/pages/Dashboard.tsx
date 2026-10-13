@@ -268,9 +268,17 @@ export default function Dashboard() {
       ) : displayed.length === 0 ? (
         <div className="text-center py-16 border border-dashed border-white/15 rounded-3xl">
           <p className="text-white/50 font-serif text-xl mb-4">
-            {searchQuery ? `No items match "${searchQuery}".` : viewMode === 'trash' ? 'Trash is empty.' : viewMode === 'favorites' ? 'No favorites yet. Star an item to pin it here.' : 'Your vault is empty.'}
+            {searchQuery
+              ? `No items match "${searchQuery}".`
+              : viewMode === 'trash'
+                ? 'Trash is empty.'
+                : viewMode === 'favorites'
+                  ? 'No favorites yet. Star an item to pin it here.'
+                  : filterCategory
+                    ? `No items in "${filterCategory}".`
+                    : 'Your vault is empty.'}
           </p>
-          {viewMode === 'all' && !searchQuery && (
+          {viewMode === 'all' && !searchQuery && !filterCategory && (
             <div className="flex gap-3 justify-center">
               <button onClick={() => setDialog({ kind: 'add' })} className={pillButton}><Plus size={12} /> Add an item</button>
               <button onClick={() => setDialog({ kind: 'import' })} className={pillButton}><Upload size={12} /> Import a file</button>
