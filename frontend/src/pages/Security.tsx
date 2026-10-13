@@ -143,7 +143,7 @@ export default function Security() {
 
             {pwned.length > 0 && (
               <div>
-                <h3 className="text-red-400 uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><ShieldAlert size={16} /> Pwned Passwords (Change Immediately)</h3>
+                <h3 className="text-red-400 text-base font-semibold mb-4 flex items-center gap-2"><ShieldAlert size={16} /> Pwned Passwords (Change Immediately)</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
                   {pwned.map((a) => (
                     <div key={a.id} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
@@ -157,7 +157,7 @@ export default function Security() {
 
             {weak.length > 0 && (
               <div>
-                <h3 className="text-orange-400 uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><AlertTriangle size={16} /> Weak Passwords</h3>
+                <h3 className="text-orange-400 text-base font-semibold mb-4 flex items-center gap-2"><AlertTriangle size={16} /> Weak Passwords</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
                   {weak.map((a) => (
                     <div key={a.id} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
@@ -171,7 +171,7 @@ export default function Security() {
             
             {reused.length > 0 && (
               <div>
-                <h3 className="text-yellow-400 uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><Key size={16} /> Reused Passwords</h3>
+                <h3 className="text-yellow-400 text-base font-semibold mb-4 flex items-center gap-2"><Key size={16} /> Reused Passwords</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
                   {reused.map((a) => (
                     <div key={a.id} className="p-4 border-b border-white/10 last:border-0">

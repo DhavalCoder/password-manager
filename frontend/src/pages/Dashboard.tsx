@@ -366,8 +366,8 @@ export default function Dashboard() {
         <Modal title="Delete forever?" onClose={closeDialog} size="sm" tone="danger">
           <p className="text-slate-300 text-sm mb-6">"{dialog.credential.title}" will be permanently deleted. This cannot be undone.</p>
           <div className="flex gap-3">
-            <button onClick={closeDialog} className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-white text-xs uppercase tracking-widest border-none cursor-pointer">Cancel</button>
-            <button onClick={() => erase(dialog.credential)} className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 rounded-xl text-white text-xs uppercase tracking-widest border-none cursor-pointer">Delete</button>
+            <button onClick={closeDialog} className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-white text-sm font-semibold border-none cursor-pointer">Cancel</button>
+            <button onClick={() => erase(dialog.credential)} className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 rounded-xl text-white text-sm font-semibold border-none cursor-pointer">Delete</button>
           </div>
         </Modal>
       )}

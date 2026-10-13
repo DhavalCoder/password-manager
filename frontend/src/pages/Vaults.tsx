@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { History, LogOut, Pencil, Plus, Shield, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase, logActivity } from '../lib/supabase';
@@ -15,7 +15,7 @@ import { Modal } from '../components/Modal';
 import { Button, PageHeader, inputBase } from '../components/ui';
 
 const inputClass = inputBase;
-const primary = 'px-4 py-2.5 bg-secure-400 hover:bg-secure-300 !text-secure-950 text-white rounded-xl text-xs uppercase tracking-widest cursor-pointer border-none flex items-center gap-2 disabled:opacity-50';
+const primary = 'px-4 py-2.5 bg-secure-400 hover:bg-secure-300 !text-secure-950 text-white rounded-xl text-sm font-semibold cursor-pointer border-none flex items-center gap-2 disabled:opacity-50';
 const ghost = 'px-3 py-2 bg-white/5 hover:bg-white/10 text-slate-200 rounded-lg text-xs font-medium cursor-pointer border-none flex items-center gap-2';
 const smallAction = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-transparent border-none cursor-pointer text-slate-300 hover:text-white hover:bg-white/10';
 
@@ -42,6 +42,7 @@ export default function Vaults() {
   const [text, setText] = useState('');
   const [inviteRole, setInviteRole] = useState<'member' | 'admin'>('member');
   const [busy, setBusy] = useState(false);
+  const detailRef = useRef<HTMLElement>(null);
 
   const refreshTeams = useCallback(async () => {
     if (!user) return [];
@@ -60,6 +61,10 @@ export default function Vaults() {
   const openTeam = useCallback(async (team: Team) => {
     if (!privateKey) return;
     setActive(team);
+    // On small screens the detail panel sits below the list: bring it into view.
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
+    }
     setItems([]);
     setMembers([]);
     try {
@@ -129,10 +134,10 @@ export default function Vaults() {
         </aside>
 
         {active && (
-          <section className="lg:col-span-2 bg-ink-800/80 border border-white/10 rounded-2xl p-6 md:p-8 min-w-0">
+          <section ref={detailRef} className="min-w-0 scroll-mt-20 rounded-2xl border border-white/[0.08] bg-ink-750/70 p-6 md:p-8 lg:col-span-2">
             <div className="flex justify-between items-start gap-4 flex-wrap mb-6 border-b border-white/10 pb-6">
               <div className="min-w-0">
-                <h3 className="text-3xl text-white m-0 truncate">{active.name}</h3>
+                <h2 className="m-0 truncate text-xl font-semibold text-white">{active.name}</h2>
                 <span className="text-secure-400/80 text-xs">You are {/^[aeiou]/.test(active.role) ? 'an' : 'a'} {active.role} · {manager ? 'can add and edit items' : 'read-only access'}</span>
               </div>
               <div className="flex gap-2 flex-wrap">
@@ -248,7 +253,7 @@ export default function Vaults() {
             logActivity('Deleted Team', 'team', active.id);
             setActive(null); setTeamKey(null);
             await refreshTeams();
-          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest border-none cursor-pointer disabled:opacity-50">Delete team</button>
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-semibold border-none cursor-pointer disabled:opacity-50">Delete team</button>
         </Modal>
       )}
 
@@ -281,7 +286,7 @@ export default function Vaults() {
             await removeMemberAndRotate(active.id, teamKey, dialog.member);
             toast.success('Member removed and team key rotated');
             await reopen(active.id);
-          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest border-none cursor-pointer disabled:opacity-50">
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-semibold border-none cursor-pointer disabled:opacity-50">
             {busy ? 'Re-encrypting...' : 'Remove & rotate key'}
           </button>
         </Modal>
@@ -302,7 +307,7 @@ export default function Vaults() {
             if (error) throw error;
             logActivity('Deleted Team Item', 'credential', dialog.credential.id);
             setItems(await loadTeamItems(active.id, teamKey));
-          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest border-none cursor-pointer disabled:opacity-50">Delete</button>
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-semibold border-none cursor-pointer disabled:opacity-50">Delete</button>
         </Modal>
       )}
 

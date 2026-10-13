@@ -8,7 +8,7 @@ import { Modal } from '../Modal';
 import { inputBase } from '../ui';
 
 const inputClass = inputBase;
-const buttonBase = 'flex-1 px-4 py-3 rounded-xl text-white text-xs uppercase tracking-widest transition-colors cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed';
+const buttonBase = 'flex-1 px-4 py-3 rounded-xl text-white text-sm font-semibold transition-colors cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed';
 
 /** Shared "confirm with master password" form body. */
 function useMasterPasswordCheck() {

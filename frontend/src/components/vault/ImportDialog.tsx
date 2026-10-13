@@ -15,7 +15,7 @@ import {
 import { Modal } from '../Modal';
 
 const selectClass = 'w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-secure-400 appearance-none';
-const buttonBase = 'px-5 py-3 rounded-xl text-white text-xs uppercase tracking-widest transition-colors cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed';
+const buttonBase = 'px-5 py-3 rounded-xl text-white text-sm font-semibold transition-colors cursor-pointer border-none disabled:opacity-50 disabled:cursor-not-allowed';
 
 /** Pick a file → review the column mapping → encrypt and upload. */
 export function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {

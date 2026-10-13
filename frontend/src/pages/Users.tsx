@@ -151,7 +151,7 @@ export default function Users() {
             </select>
           </label>
         )}
-        <button type="submit" disabled={busy === 'new' || !email.trim()} className="h-[50px] px-5 rounded-xl bg-secure-400 hover:bg-secure-500 text-white text-xs uppercase tracking-widest border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50">
+        <button type="submit" disabled={busy === 'new' || !email.trim()} className="h-11 px-5 rounded-xl bg-secure-400 hover:bg-secure-500 text-white text-sm font-semibold border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50">
           <Send size={14} /> {busy === 'new' ? 'Sending...' : 'Invite'}
         </button>
       </form>

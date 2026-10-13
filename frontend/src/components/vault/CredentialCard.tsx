@@ -60,7 +60,7 @@ export function CredentialCard(props: CredentialCardProps) {
   const href = c.url ? safeHref(c.url) : undefined;
 
   return (
-    <article className="group relative flex min-h-[200px] flex-col justify-between rounded-2xl border border-white/[0.08] bg-ink-750/70 p-5 transition-colors duration-200 hover:border-white/15">
+    <article className="group relative flex flex-col justify-between rounded-2xl md:min-h-[200px] border border-white/[0.08] bg-ink-750/70 p-5 transition-colors duration-200 hover:border-white/15">
       <div>
         <div className="flex justify-between items-start gap-3 mb-5">
           <div className="min-w-0">

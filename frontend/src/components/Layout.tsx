@@ -84,7 +84,7 @@ export function Layout() {
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="mt-5 first:mt-2">
-              <p className="m-0 mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{group.label}</p>
+              <p className="m-0 mb-1.5 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">{group.label}</p>
               <div className="space-y-0.5">{group.items.map((item) => <SideLink key={item.path} item={item} />)}</div>
             </div>
           ))}

@@ -171,8 +171,8 @@ export function TaxonomyManager({ table }: { table: TaxonomyTable }) {
             The {copy.singular} is removed. Its {counts.get(deleting.id) || 0} item(s) stay in your vault without a {copy.singular}.
           </p>
           <div className="flex gap-3">
-            <button onClick={() => setDeleting(null)} className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-white text-xs uppercase tracking-widest border-none cursor-pointer">Cancel</button>
-            <button onClick={remove} disabled={busy} className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 rounded-xl text-white text-xs uppercase tracking-widest border-none cursor-pointer disabled:opacity-50">Delete</button>
+            <button onClick={() => setDeleting(null)} className="flex-1 px-4 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-white text-sm font-semibold border-none cursor-pointer">Cancel</button>
+            <button onClick={remove} disabled={busy} className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-600 rounded-xl text-white text-sm font-semibold border-none cursor-pointer disabled:opacity-50">Delete</button>
           </div>
         </Modal>
       )}

@@ -189,16 +189,16 @@ export function CredentialForm({ credential, categories = [], clients = [], team
       {showPassword && (
         <div>
           <div className="flex justify-between items-center mb-1.5">
-            <label htmlFor="cf-password" className="text-xs font-medium text-slate-300">Password</label>
+            <label htmlFor="cf-password" className="text-sm font-medium text-slate-200">Password</label>
             <button
               type="button"
               onClick={() => {
                 if (!showGenerator) set('password')(generatePassword(DEFAULT_GENERATOR_OPTIONS));
                 setShowGenerator(!showGenerator);
               }}
-              className="text-xs text-secure-400 hover:text-secure-300 flex items-center gap-1 uppercase tracking-widest bg-transparent border-none cursor-pointer"
+              className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm font-medium text-secure-300 hover:bg-secure-400/10 cursor-pointer"
             >
-              <Shuffle size={10} /> {showGenerator ? 'Hide generator' : 'Generate'}
+              <Shuffle size={14} aria-hidden="true" /> {showGenerator ? 'Hide generator' : 'Generate'}
             </button>
           </div>
           <SecretInput id="cf-password" value={fields.password} onChange={set('password')} placeholder="••••••••" />
