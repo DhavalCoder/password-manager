@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
+import { Optional } from './Optional';
 
 /**
  * Scroll-scrubbed film: a short video, pre-cut into still frames
@@ -31,6 +32,8 @@ function FilmCta() {
   );
 }
 
+const INTERACTIONS = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
 const frameUrl = (set: FrameSet, i: number) => set.path.replace('%04d', String(i + 1).padStart(4, '0'));
 
 export function ScrollFilm() {
@@ -62,17 +65,21 @@ export function ScrollFilm() {
       return Math.min(1, Math.max(0, -rect.top / (travel || 1)));
     };
 
-    const draw = (force = false) => {
-      raf = 0;
-      const p = progress();
-      setStep(p < 0.34 ? 0 : p < 0.67 ? 1 : 2);
-      section.style.setProperty('--film-p', p.toFixed(4));
+    // `shown` eases toward the scroll position every animation frame, so
+    // wheel notches and fast flicks glide at the display's refresh rate
+    // instead of jumping between frames.
+    let shown = progress();
+    const ready = (img: HTMLImageElement | null | undefined) => !!img?.complete && img.naturalWidth > 0;
+
+    const paint = (force = false) => {
+      setStep(shown < 0.34 ? 0 : shown < 0.67 ? 1 : 2);
+      section.style.setProperty('--film-p', shown.toFixed(4));
       if (!set || !ctx) return;
       // Nearest already-loaded frame at or before the target: scrubbing never stalls.
-      let i = Math.round(p * (set.count - 1));
-      while (i > 0 && !frames[i]?.complete) i--;
+      let i = Math.round(shown * (set.count - 1));
+      while (i > 0 && !ready(frames[i])) i--;
       const img = frames[i];
-      if (!img?.complete || !img.naturalWidth || (i === drawn && !force)) return;
+      if (!img || !ready(img) || (i === drawn && !force)) return;
       drawn = i;
       // object-fit: cover
       const { width: cw, height: ch } = canvas;
@@ -81,7 +88,17 @@ export function ScrollFilm() {
       const h = img.naturalHeight * scale;
       ctx.drawImage(img, (cw - w) / 2, (ch - h) / 2, w, h);
     };
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(() => draw()); };
+
+    const tick = () => {
+      raf = 0;
+      const target = progress();
+      const gap = target - shown;
+      shown = reduced || Math.abs(gap) < 0.0005 ? target : shown + gap * 0.16;
+      paint();
+      if (shown !== target) raf = requestAnimationFrame(tick);
+    };
+    const draw = (force = false) => { paint(force); };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(tick); };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -92,11 +109,13 @@ export function ScrollFilm() {
 
     // Coarse-to-fine load order (every 8th frame, then 4th, 2nd, rest) so a
     // fast scroll always has something close to show.
-    const loadFrames = (s: FrameSet) => {
+    // Phones and data-saver connections stop at every 2nd frame (half the
+    // bytes); the easing above hides the difference.
+    const loadFrames = (s: FrameSet, finest: number) => {
       set = s;
       frames = new Array(s.count).fill(null);
       const order: number[] = [];
-      for (const stride of [8, 4, 2, 1]) for (let i = 0; i < s.count; i += stride) if (!order.includes(i)) order.push(i);
+      for (const stride of [8, 4, 2, 1].filter((n) => n >= finest)) for (let i = 0; i < s.count; i += stride) if (!order.includes(i)) order.push(i);
       let next = 0;
       const pump = () => {
         if (disposed || next >= order.length) return;
@@ -105,7 +124,7 @@ export function ScrollFilm() {
         img.decoding = 'async';
         img.onload = img.onerror = () => {
           if (i === 0) setLive(true);
-          if (Math.abs(i - Math.round(progress() * (s.count - 1))) <= 8) schedule();
+          if (Math.abs(i - Math.round(shown * (s.count - 1))) <= 8) draw(true);
           pump();
         };
         img.src = frameUrl(s, i);
@@ -116,20 +135,38 @@ export function ScrollFilm() {
 
     const start = async () => {
       try {
-        const res = await fetch('/film/manifest.json', { cache: 'force-cache' });
+        const res = await fetch('/film/manifest.json', { cache: 'no-cache' });
         if (!res.ok || disposed) return;
         const manifest = (await res.json()) as Manifest;
         setPoster(manifest.poster);
         if (reduced) return;
-        loadFrames(window.matchMedia('(min-width: 768px)').matches ? manifest.desktop : manifest.mobile);
+        const wide = window.matchMedia('(min-width: 768px)').matches;
+        const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+        const light = !wide || conn?.saveData || /2g|3g/.test(conn?.effectiveType ?? '');
+        loadFrames(wide ? manifest.desktop : manifest.mobile, light ? 2 : 1);
       } catch {
         /* no film yet: captions + gradient only */
       }
     };
 
-    // Only fetch frames when the visitor gets near the section.
+    // Fetch frames only once the visitor is interacting AND near the section,
+    // so the film never competes with the initial page load.
+    let near = false;
+    let interacted = false;
+    let started = false;
+    const maybeStart = () => {
+      if (started || !near || !interacted) return;
+      started = true;
+      start();
+    };
+    const onInteract = () => {
+      interacted = true;
+      INTERACTIONS.forEach((e) => window.removeEventListener(e, onInteract));
+      maybeStart();
+    };
+    INTERACTIONS.forEach((e) => window.addEventListener(e, onInteract, { passive: true }));
     const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); start(); }
+      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); near = true; maybeStart(); }
     }, { rootMargin: '150% 0px' });
     io.observe(section);
 
@@ -142,6 +179,7 @@ export function ScrollFilm() {
       disposed = true;
       io.disconnect();
       ro.disconnect();
+      INTERACTIONS.forEach((e) => window.removeEventListener(e, onInteract));
       window.removeEventListener('scroll', schedule);
       cancelAnimationFrame(raf);
     };
@@ -160,13 +198,13 @@ export function ScrollFilm() {
           <ol className="relative m-0 grid list-none p-0">
             {STEPS.map((s, i) => (
               <li key={s.title} data-active={step === i} className="vg-film-step max-w-xl [grid-area:1/1]">
-                <p className="m-0 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-secure-300">{String(i + 1).padStart(2, '0')} · {s.kicker}</p>
+                <p className="m-0 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-glow-300">{String(i + 1).padStart(2, '0')} · {s.kicker}</p>
                 <h2 className="m-0 mt-3 text-3xl font-bold leading-tight tracking-tight text-white sm:text-5xl">{s.title}</h2>
                 <p className="m-0 mt-3 text-base text-slate-300 sm:text-lg">{s.body}</p>
                 {i === STEPS.length - 1 && (
                   <div className="mt-7 h-12">
                     {glass ? (
-                      <Suspense fallback={<FilmCta />}><GlassCta /></Suspense>
+                      <Optional fallback={<FilmCta />}><GlassCta /></Optional>
                     ) : <FilmCta />}
                   </div>
                 )}
@@ -174,7 +212,7 @@ export function ScrollFilm() {
             ))}
           </ol>
           <div aria-hidden="true" className="mt-8 h-px w-full max-w-xl overflow-hidden bg-white/10">
-            <div className="vg-film-bar h-full origin-left bg-secure-400" />
+            <div className="vg-film-bar h-full origin-left bg-glow-400" />
           </div>
         </div>
       </div>

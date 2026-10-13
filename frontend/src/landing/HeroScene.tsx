@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
+import { Optional } from './Optional';
 
 const HeroGradient = lazy(() => import('./HeroGradient'));
 
@@ -63,7 +64,7 @@ export function HeroScene() {
 
   return (
     <div aria-hidden="true" className={`pointer-events-none absolute inset-0 transition-opacity duration-[1500ms] ${shown ? 'opacity-70' : 'opacity-0'}`}>
-      {ready && <Suspense fallback={null}><HeroGradient /></Suspense>}
+      {ready && <Optional><HeroGradient /></Optional>}
     </div>
   );
 }

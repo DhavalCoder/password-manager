@@ -103,7 +103,7 @@ html:has(.vg-landing) {
 .vg-film-bg {
   background:
     radial-gradient(60% 50% at 50% 40%, rgb(30 58 95 / 0.55), transparent 70%),
-    radial-gradient(40% 35% at 60% 55%, rgb(5 150 105 / 0.18), transparent 70%),
+    radial-gradient(40% 35% at 60% 55%, rgb(124 92 255 / 0.18), transparent 70%),
     theme('colors.ink.900');
   background-size: cover;
   background-position: center;
@@ -127,5 +127,5 @@ html:has(.vg-landing) {
 .vg-hero {
   background:
     radial-gradient(55% 60% at 50% -10%, rgb(30 58 95 / 0.65), transparent 70%),
-    radial-gradient(30% 40% at 85% 30%, rgb(5 150 105 / 0.12), transparent 70%);
+    radial-gradient(30% 40% at 85% 30%, rgb(124 92 255 / 0.12), transparent 70%);
 }

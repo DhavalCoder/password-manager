@@ -14,7 +14,7 @@ export default function HeroGradient() {
         uAmplitude={1}
         color1="#0B1220"
         color2="#1E3A5F"
-        color3="#047857"
+        color3="#5B3FD6"
         brightness={0.8}
         grain="off"
         lightType="3d"

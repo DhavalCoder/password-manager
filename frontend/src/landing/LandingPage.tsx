@@ -23,7 +23,7 @@ const NAV = [
 function Logo() {
   return (
     <a href="/" className="flex items-center gap-2.5 text-white no-underline font-semibold tracking-tight text-lg">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-secure-500 text-secure-950" aria-hidden="true">
+      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-glow-500 text-glow-950" aria-hidden="true">
         <Shield size={17} strokeWidth={2.5} />
       </span>
       VaultGuru
@@ -35,7 +35,7 @@ function PrimaryCta({ children = 'Create free vault', className = '' }: { childr
   return (
     <a
       href={CTA_HREF}
-      className={`group inline-flex items-center justify-center gap-2 rounded-xl bg-secure-400 px-5 py-3 text-[15px] font-semibold text-secure-950 no-underline shadow-lg shadow-secure-500/20 transition-colors duration-200 hover:bg-secure-300 ${className}`}
+      className={`group inline-flex items-center justify-center gap-2 rounded-xl bg-glow-400 px-5 py-3 text-[15px] font-semibold text-glow-950 no-underline shadow-lg shadow-glow-500/20 transition-colors duration-200 hover:bg-glow-300 ${className}`}
     >
       {children}
       <ArrowRight size={17} className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
@@ -53,7 +53,7 @@ function Header() {
         </nav>
         <div className="hidden md:flex items-center gap-3">
           <a href="/login" className="text-sm text-slate-300 hover:text-white no-underline px-3 py-2">Sign in</a>
-          <a href={CTA_HREF} className="rounded-lg bg-secure-400 px-4 py-2 text-sm font-semibold text-secure-950 no-underline hover:bg-secure-300 transition-colors">Create free vault</a>
+          <a href={CTA_HREF} className="rounded-lg bg-glow-400 px-4 py-2 text-sm font-semibold text-glow-950 no-underline hover:bg-glow-300 transition-colors">Create free vault</a>
         </div>
         {/* Mobile menu: native <details>, works before JavaScript loads. */}
         <details className="md:hidden relative">
@@ -62,7 +62,7 @@ function Header() {
             {NAV.map((n) => <a key={n.href} href={n.href} className="block rounded-lg px-3 py-2.5 text-slate-200 no-underline hover:bg-white/5">{n.label}</a>)}
             <div className="my-2 h-px bg-white/10" />
             <a href="/login" className="block rounded-lg px-3 py-2.5 text-slate-200 no-underline hover:bg-white/5">Sign in</a>
-            <a href={CTA_HREF} className="mt-1 block rounded-lg bg-secure-400 px-3 py-2.5 text-center font-semibold text-secure-950 no-underline">Create free vault</a>
+            <a href={CTA_HREF} className="mt-1 block rounded-lg bg-glow-400 px-3 py-2.5 text-center font-semibold text-glow-950 no-underline">Create free vault</a>
           </div>
         </details>
       </div>
@@ -78,12 +78,12 @@ function Hero() {
       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-ink-900" />
       <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 sm:px-6 pb-20 pt-16 md:pt-24 lg:grid-cols-[1.05fr_1fr]">
         <div>
-          <p className="vg-rise m-0 mb-6 inline-flex items-center gap-2 rounded-full border border-secure-400/30 bg-secure-400/10 px-3 py-1 text-xs font-medium text-secure-300" style={{ ['--d' as string]: 0 }}>
-            <span className="h-1.5 w-1.5 rounded-full bg-secure-400" aria-hidden="true" /> Free during early access
+          <p className="vg-rise m-0 mb-6 inline-flex items-center gap-2 rounded-full border border-glow-400/30 bg-glow-400/10 px-3 py-1 text-xs font-medium text-glow-300" style={{ ['--d' as string]: 0 }}>
+            <span className="h-1.5 w-1.5 rounded-full bg-glow-400" aria-hidden="true" /> Free during early access
           </p>
           <h1 className="m-0 text-[2.6rem] leading-[1.05] sm:text-6xl font-bold tracking-tight text-white">
             Every client login.<br />
-            <span className="text-secure-300">One encrypted vault.</span>
+            <span className="text-glow-300">One encrypted vault.</span>
           </h1>
           <p className="vg-rise m-0 mt-6 max-w-xl text-lg leading-relaxed text-slate-300" style={{ ['--d' as string]: 1 }}>
             VaultGuru keeps your agency&apos;s passwords, API keys and 2FA codes organized by client and encrypted on your
@@ -98,7 +98,7 @@ function Hero() {
           <ul className="vg-rise m-0 mt-8 flex flex-wrap gap-x-6 gap-y-2 p-0 list-none text-sm text-slate-400" style={{ ['--d' as string]: 3 }}>
             {['No credit card', 'Import your spreadsheet', 'Zero-knowledge encryption'].map((t) => (
               <li key={t} className="flex items-center gap-2">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-secure-400" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-glow-400" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
                 {t}
               </li>
             ))}
@@ -152,7 +152,7 @@ function Problem() {
         {PAINS.map((p, i) => (
           <li key={p.before} style={{ ['--i' as string]: i }} className="rounded-2xl border border-white/10 bg-ink-850 p-5">
             <p className="m-0 flex items-start gap-3 text-slate-400"><X size={16} className="mt-1 shrink-0 text-red-400" aria-hidden="true" /><span><span className="sr-only">Before: </span>{p.before}</span></p>
-            <p className="m-0 mt-3 flex items-start gap-3 font-medium text-white"><Check size={16} className="mt-1 shrink-0 text-secure-400" aria-hidden="true" /><span><span className="sr-only">With VaultGuru: </span>{p.after}</span></p>
+            <p className="m-0 mt-3 flex items-start gap-3 font-medium text-white"><Check size={16} className="mt-1 shrink-0 text-glow-400" aria-hidden="true" /><span><span className="sr-only">With VaultGuru: </span>{p.after}</span></p>
           </li>
         ))}
       </ul>
@@ -170,10 +170,10 @@ function ImportMap() {
         {SHEET.map((h, i) => (
           <div key={h} className="contents">
             <span className="rounded-lg border border-white/10 bg-ink-800 px-3 py-2 font-mono text-[12px] text-slate-300 truncate">{h}</span>
-            <svg className="vg-draw h-5 w-full text-secure-400" viewBox="0 0 56 20" fill="none" aria-hidden="true">
+            <svg className="vg-draw h-5 w-full text-glow-400" viewBox="0 0 56 20" fill="none" aria-hidden="true">
               <path d="M2 10 H50 M44 4 L50 10 L44 16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" pathLength={1} />
             </svg>
-            <span className="rounded-lg border border-secure-400/30 bg-secure-400/10 px-3 py-2 text-[13px] font-medium text-secure-200">{FIELDS[i]}</span>
+            <span className="rounded-lg border border-glow-400/30 bg-glow-400/10 px-3 py-2 text-[13px] font-medium text-glow-200">{FIELDS[i]}</span>
           </div>
         ))}
       </div>
@@ -196,7 +196,7 @@ function HowItWorks() {
           <ol className="m-0 p-0 list-none space-y-10">
             {steps.map((s) => (
               <li key={s.n} className="vg-reveal flex gap-5">
-                <span className="font-mono text-sm font-semibold text-secure-400 pt-1">{s.n}</span>
+                <span className="font-mono text-sm font-semibold text-glow-400 pt-1">{s.n}</span>
                 <div>
                   <h3 className="m-0 text-xl font-semibold text-white">{s.title}</h3>
                   <p className="m-0 mt-2 text-slate-400 leading-relaxed">{s.body}</p>
@@ -236,7 +236,7 @@ function Features() {
       <ul className="vg-stagger m-0 mt-12 grid gap-4 p-0 list-none sm:grid-cols-2 lg:grid-cols-3">
         {FEATURES.map((f, i) => (
           <li key={f.title} style={{ ['--i' as string]: i % 3 }} className="vg-card rounded-2xl border border-white/10 bg-ink-850 p-6 hover:border-white/20 hover:bg-ink-800">
-            <f.icon size={20} className="text-secure-400" aria-hidden="true" />
+            <f.icon size={20} className="text-glow-400" aria-hidden="true" />
             <h3 className="m-0 mt-4 text-base font-semibold text-white">{f.title}</h3>
             <p className="m-0 mt-2 text-sm leading-relaxed text-slate-400">{f.body}</p>
           </li>
@@ -258,8 +258,8 @@ function Security() {
           <p className="m-0 mt-4 text-lg text-slate-400">Your master password unlocks a key that never leaves your device. Here is the honest list.</p>
         </div>
         <div className="mt-12 grid gap-6 md:grid-cols-2">
-          <div className="vg-reveal rounded-2xl border border-secure-400/20 bg-ink-850 p-6">
-            <h3 className="m-0 flex items-center gap-2 text-base font-semibold text-secure-300"><Lock size={18} aria-hidden="true" /> We can’t see</h3>
+          <div className="vg-reveal rounded-2xl border border-glow-400/20 bg-ink-850 p-6">
+            <h3 className="m-0 flex items-center gap-2 text-base font-semibold text-glow-300"><Lock size={18} aria-hidden="true" /> We can’t see</h3>
             <ul className="m-0 mt-5 space-y-3 p-0 list-none">
               {CANT_SEE.map((t) => (
                 <li key={t} className="flex items-center justify-between gap-4 text-slate-200">
@@ -288,14 +288,14 @@ function Pricing() {
   const included = ['Unlimited items, clients and categories', 'Team vaults with roles', 'Spreadsheet & JSON import', 'Breach scan, history, 2FA codes', 'CSV export anytime'];
   return (
     <section id="pricing" className="mx-auto max-w-6xl px-4 sm:px-6 py-24">
-      <div className="vg-reveal mx-auto max-w-xl rounded-3xl border border-secure-400/25 bg-gradient-to-b from-ink-800 to-ink-850 p-8 sm:p-10 text-center">
-        <h2 className="m-0 text-sm font-semibold uppercase tracking-[0.14em] text-secure-300">Pricing</h2>
+      <div className="vg-reveal mx-auto max-w-xl rounded-3xl border border-glow-400/25 bg-gradient-to-b from-ink-800 to-ink-850 p-8 sm:p-10 text-center">
+        <h2 className="m-0 text-sm font-semibold uppercase tracking-[0.14em] text-glow-300">Pricing</h2>
         <p className="m-0 mt-4 text-5xl font-bold text-white">Free</p>
         <p className="m-0 mt-2 text-slate-400">while VaultGuru is in early access</p>
         <ul className="m-0 mt-8 space-y-3 p-0 list-none text-left text-slate-200">
           {included.map((t) => (
             <li key={t} className="flex items-center gap-3">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-secure-400 shrink-0" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-glow-400 shrink-0" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
               {t}
             </li>
           ))}

@@ -1,148 +1,143 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
-// A real demo: values are encrypted with AES-256-GCM by the visitor's own
-// browser (Web Crypto), using a throwaway key that never leaves the page.
+// A live tool, not an animation: whatever the visitor types is encrypted with
+// AES-256-GCM by their own browser (Web Crypto) under a throwaway key that
+// never leaves the page, decrypted again to prove the round trip, and shown in
+// exactly the "v2:" format VaultGuru stores. Nothing is sent anywhere.
 
-const SAMPLES = [
-  { client: 'Northwind Studio', label: 'Stripe API key', value: 'demo_live_8Fq2Lx9TbV1mKc4R' },
-  { client: 'Bluebird Bakery', label: 'WordPress admin', value: 'Croissant!Oven-2291' },
-  { client: 'Atlas Logistics', label: 'AWS secret key', value: 'demoAK/7hQe+Rv2WmZx0pLs81' },
-];
-
-// Server-rendered (and reduced-motion) state: genuine AES-256-GCM output for the
-// first sample, generated once with a discarded key, so the HTML is meaningful without JS.
+// Server-rendered state: genuine AES-256-GCM output for this value, generated
+// once with a discarded key, so the HTML is meaningful before JavaScript runs.
+const STATIC_VALUE = 'demo_live_8Fq2Lx9TbV1mKc4R';
 const STATIC_CIPHERTEXT = 'v2:hLdVE+norTvBzaEyT0pDZ5DDytRq9fOG4D899AldZmlzvX2vjpcLNt4lQPG6w8CfN14Y2fh5';
 
-const SCRAMBLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?';
 
-type Phase = 'typing' | 'encrypting' | 'encrypted';
+interface Result {
+  cipher: string;
+  ivHex: string;
+  bytes: number;
+  ms: number;
+  verified: boolean;
+}
 
 const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
-async function encryptForDemo(text: string, key: CryptoKey) {
+/** Unbiased random password (rejection sampling), like the in-app generator. */
+function randomPassword(length = 20) {
+  const out: string[] = [];
+  const limit = 256 - (256 % CHARSET.length);
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length * 2))) {
+      if (b < limit && out.length < length) out.push(CHARSET[b % CHARSET.length]);
+    }
+  }
+  return out.join('');
+}
+
+async function encryptAndVerify(text: string, key: CryptoKey): Promise<Result> {
+  const started = performance.now();
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text)));
+  const plain = new TextEncoder().encode(text);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  const ms = performance.now() - started;
+  const back = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
   const payload = new Uint8Array(iv.length + ct.length);
   payload.set(iv);
   payload.set(ct, iv.length);
-  return 'v2:' + toBase64(payload);
+  return { cipher: 'v2:' + toBase64(payload), ivHex: toHex(iv), bytes: payload.length, ms, verified: back === text };
 }
 
 export function EncryptionDemo() {
-  const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<Phase>('encrypted');
-  const [typed, setTyped] = useState(SAMPLES[0].value);
-  const [cipher, setCipher] = useState(STATIC_CIPHERTEXT);
-  const [paused, setPaused] = useState(false);
-  const [interactive, setInteractive] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const visible = useRef(true);
+  const inputId = useId();
+  const [value, setValue] = useState(STATIC_VALUE);
+  const [result, setResult] = useState<Result | null>(null);
+  const [live, setLive] = useState(false);
   const keyRef = useRef<CryptoKey | null>(null);
+  const runRef = useRef(0);
 
-  // Start animating only on the client, only if motion is welcome and Web Crypto exists.
+  // Client only: make a fresh key and a fresh random sample.
   useEffect(() => {
-    const motionOk = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!motionOk || !window.crypto?.subtle) return;
-    crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt']).then((key) => {
+    if (!window.crypto?.subtle) return;
+    crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']).then((key) => {
       keyRef.current = key;
-      setInteractive(true);
-      setPhase('typing');
-      setTyped('');
+      setValue(randomPassword());
+      setLive(true);
     });
-    // Pause while offscreen to save battery/CPU.
-    const observer = new IntersectionObserver(([entry]) => { visible.current = entry.isIntersecting; });
-    if (rootRef.current) observer.observe(rootRef.current);
-    return () => observer.disconnect();
   }, []);
 
+  // Re-encrypt on every change (each run gets a new random IV, so even the same
+  // text produces different ciphertext: that's expected and correct).
   useEffect(() => {
-    if (!interactive || paused) return;
-    const sample = SAMPLES[index];
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = (fn: () => void, ms: number) => { timer = setTimeout(() => (visible.current ? fn() : tick(fn, 400)), ms); };
+    if (!live || !keyRef.current) return;
+    const run = ++runRef.current;
+    encryptAndVerify(value, keyRef.current).then((r) => { if (run === runRef.current) setResult(r); });
+  }, [value, live]);
 
-    if (phase === 'typing') {
-      if (typed.length < sample.value.length) tick(() => setTyped(sample.value.slice(0, typed.length + 1)), 45);
-      else tick(() => setPhase('encrypting'), 650);
-    } else if (phase === 'encrypting') {
-      encryptForDemo(sample.value, keyRef.current!).then((real) => {
-        // Scramble briefly, then settle on the real ciphertext.
-        let frame = 0;
-        const run = () => {
-          frame += 1;
-          if (frame > 14) { setCipher(real); setPhase('encrypted'); return; }
-          const settled = Math.floor((frame / 14) * real.length);
-          setCipher(real.slice(0, settled) + Array.from({ length: real.length - settled }, () => SCRAMBLE[Math.floor(Math.random() * SCRAMBLE.length)]).join(''));
-          timer = setTimeout(run, 45);
-        };
-        run();
-      });
-    } else {
-      tick(() => {
-        setIndex((i) => (i + 1) % SAMPLES.length);
-        setTyped('');
-        setPhase('typing');
-      }, 3200);
-    }
-    return () => clearTimeout(timer);
-  }, [interactive, paused, phase, typed, index]);
-
-  const sample = SAMPLES[index];
-  const locked = phase === 'encrypted';
+  const cipher = result?.cipher ?? STATIC_CIPHERTEXT;
 
   return (
-    <div ref={rootRef} className="relative">
-      <div aria-hidden="true" className="absolute -inset-8 rounded-[2.5rem] bg-trust-500/10 blur-3xl" />
-      <figure className="relative m-0 rounded-3xl border border-white/10 bg-ink-800/65 backdrop-blur-md shadow-2xl shadow-black/40 overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-white/5 bg-ink-850/80">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="h-2.5 w-2.5 rounded-full bg-secure-400" aria-hidden="true" />
-            <span>Client vault · <span className="text-slate-200">{sample.client}</span></span>
-          </div>
-          {interactive && (
-            <button
-              type="button"
-              onClick={() => setPaused((p) => !p)}
-              aria-pressed={paused}
-              className="text-[11px] font-medium text-slate-400 hover:text-white px-2 py-1 rounded-md hover:bg-white/5 cursor-pointer"
-            >
-              {paused ? 'Play demo' : 'Pause demo'}
-            </button>
-          )}
+    <div className="relative">
+      <figure className="relative m-0 overflow-hidden rounded-3xl border border-white/10 bg-ink-800/70 shadow-2xl shadow-black/40 backdrop-blur-md">
+        <div className="flex items-center justify-between border-b border-white/5 bg-ink-850/80 px-5 py-3">
+          <p className="m-0 flex items-center gap-2 text-xs text-slate-300">
+            <span className={`h-2 w-2 rounded-full ${live ? 'bg-glow-400' : 'bg-slate-500'}`} aria-hidden="true" />
+            {live ? 'Live encryption in your browser' : 'Encryption preview'}
+          </p>
+          <span className="font-mono text-[11px] text-slate-400">AES-256-GCM</span>
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5">
+        <div className="space-y-5 p-5 sm:p-6">
           <div>
-            <p className="m-0 text-[11px] uppercase tracking-[0.14em] text-slate-400">What you type</p>
-            <p className="m-0 mt-1.5 text-sm text-slate-400">{sample.label}</p>
-            <p className="m-0 mt-1 font-mono text-[15px] text-white min-h-[1.5em] break-all">
-              {typed}
-              {phase === 'typing' && <span className="inline-block w-[2px] h-[1.05em] align-[-2px] bg-secure-400 ml-0.5 animate-pulse" aria-hidden="true" />}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3" aria-hidden="true">
-            <span className="h-px flex-1 bg-gradient-to-r from-transparent via-white/15 to-transparent" />
-            <span className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors duration-300 ${locked ? 'border-secure-400/50 bg-secure-400/10 text-secure-300' : 'border-white/15 text-slate-400'}`}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="4" y="11" width="16" height="10" rx="2" />
-                <path d={locked ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.5-2'} />
-              </svg>
-            </span>
-            <span className="h-px flex-1 bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor={inputId} className="text-[11px] uppercase tracking-[0.14em] text-slate-400">What you type</label>
+              {live && (
+                <button
+                  type="button"
+                  onClick={() => setValue(randomPassword())}
+                  className="rounded-md px-2 py-1 text-[11px] font-medium text-glow-300 hover:bg-white/5 hover:text-glow-200 cursor-pointer"
+                >
+                  Generate password
+                </button>
+              )}
+            </div>
+            <input
+              id={inputId}
+              value={value}
+              onChange={(e) => setValue(e.target.value.slice(0, 120))}
+              readOnly={!live}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-ink-950/50 px-3.5 font-mono text-[15px] text-white placeholder:text-slate-500 focus:border-glow-400/60 focus:outline-none focus:ring-2 focus:ring-glow-400/20"
+              placeholder="Type anything"
+            />
+            <p className="m-0 mt-1.5 text-[11px] text-slate-400">Never leaves this page. Type anything and watch the stored text change.</p>
           </div>
 
           <div>
             <p className="m-0 text-[11px] uppercase tracking-[0.14em] text-slate-400">What our servers store</p>
-            <p className={`m-0 mt-2 font-mono text-[13px] leading-relaxed break-all transition-colors duration-300 ${locked ? 'text-trust-300' : 'text-slate-400'}`}>
-              {phase === 'typing' ? '·'.repeat(24) : cipher}
-            </p>
+            <output htmlFor={inputId} className="mt-2 block min-h-[3.2em] break-all font-mono text-[13px] leading-relaxed text-trust-300">
+              {cipher}
+            </output>
           </div>
+
+          {result && (
+            <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-white/5 pt-4 font-mono text-[11px] sm:grid-cols-4">
+              <div><dt className="text-slate-500">Key</dt><dd className="m-0 text-slate-300">256-bit, this tab only</dd></div>
+              <div><dt className="text-slate-500">IV (random)</dt><dd className="m-0 truncate text-slate-300" title={result.ivHex}>{result.ivHex.slice(0, 12)}…</dd></div>
+              <div><dt className="text-slate-500">Stored</dt><dd className="m-0 text-slate-300">{result.bytes} bytes</dd></div>
+              <div><dt className="text-slate-500">Took</dt><dd className="m-0 text-slate-300">{result.ms < 1 ? result.ms.toFixed(2) : result.ms.toFixed(1)} ms</dd></div>
+            </dl>
+          )}
         </div>
 
-        <figcaption className="px-5 sm:px-6 py-3 border-t border-white/5 bg-ink-850/60 text-xs text-slate-400 flex items-center gap-2">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-secure-400 shrink-0" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-          {interactive ? 'Real AES-256-GCM, running in your browser right now.' : 'Encrypted with AES-256-GCM on your device.'}
+        <figcaption className="flex items-center gap-2 border-t border-white/5 bg-ink-850/60 px-5 py-3 text-xs text-slate-400 sm:px-6">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-glow-400" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+          {result
+            ? (result.verified ? 'Decrypted back to exactly what you typed. Without the key, the stored text is unreadable.' : 'Round-trip check failed.')
+            : 'Encrypted with AES-256-GCM on your device before upload.'}
         </figcaption>
       </figure>
     </div>

@@ -10,7 +10,7 @@ export default function LiquidMarkCanvas() {
     <LiquidMetal
       image={SHIELD}
       colorBack="#00000000"
-      colorTint="#34D399"
+      colorTint="#8B5CF6"
       repetition={2.2}
       softness={0.15}
       shiftRed={0.25}

@@ -51,6 +51,15 @@ module.exports = {
           500: '#10B981',
           950: '#03140E',
         },
+        // Welcome-page accent: matches the violet glow of the scroll film.
+        glow: {
+          DEFAULT: '#7C5CFF',
+          200: '#DDD6FE',
+          300: '#C4B5FD',
+          400: '#A78BFA',
+          500: '#8B5CF6',
+          950: '#1A1033',
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
