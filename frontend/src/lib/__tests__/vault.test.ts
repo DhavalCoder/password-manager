@@ -24,9 +24,9 @@ describe('credential encryption', () => {
       if (typeof value === 'string') expect(Object.values(fields)).not.toContain(value);
     }
 
-    const row = { id: '1', created_at: '2026-01-01', credential_type: 'api_key', category: 'Work', ...payload };
+    const row = { id: '1', created_at: '2026-01-01', credential_type: 'api_key', category_id: 'cat-1', client_id: 'cli-1', ...payload };
     const decrypted = await decryptCredential(row, key);
-    expect(decrypted).toMatchObject({ ...fields, type: 'api_key', category: 'Work' });
+    expect(decrypted).toMatchObject({ ...fields, type: 'api_key', categoryId: 'cat-1', clientId: 'cli-1', vaultId: null });
     expect(decrypted.decryptError).toBeUndefined();
   });
 

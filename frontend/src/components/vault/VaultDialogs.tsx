@@ -34,7 +34,12 @@ function useMasterPasswordCheck() {
   return { password, busy, setBusy, check, field };
 }
 
-export function ExportDialog({ credentials, onClose }: { credentials: Credential[]; onClose: () => void }) {
+export function ExportDialog({ credentials, labels, onClose }: {
+  credentials: Credential[];
+  /** Decrypted category / client names for the CSV. */
+  labels: (c: Credential) => { category: string; client: string };
+  onClose: () => void;
+}) {
   const { password, busy, check, field } = useMasterPasswordCheck();
   const active = credentials.filter((c) => !c.deletedAt && !c.decryptError);
 
@@ -44,7 +49,8 @@ export function ExportDialog({ credentials, onClose }: { credentials: Credential
     const csv = Papa.unparse(active.map((c) => ({
       Title: c.title,
       Type: c.type,
-      Category: c.category,
+      Category: labels(c).category,
+      Client: labels(c).client,
       Username: c.username,
       Password: c.password,
       'API Key': c.apiKey,

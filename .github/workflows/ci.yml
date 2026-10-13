@@ -33,6 +33,9 @@ jobs:
     - name: Unit Tests
       run: npm test
 
+    - name: Database Migration Tests
+      run: npm run test:db
+
     - name: Verify Security Contract
       run: npm run test:security
 

@@ -1,5 +1,5 @@
 import { ReactNode, useState } from 'react';
-import { Copy, Edit3, ExternalLink, Eye, EyeOff, Share2, Star, Trash2, Undo2, AlertTriangle } from 'lucide-react';
+import { Copy, Edit3, ExternalLink, Eye, EyeOff, History, Share2, Star, Trash2, Undo2, AlertTriangle } from 'lucide-react';
 import { CREDENTIAL_TYPES, Credential } from '../../lib/vault';
 import { copySecret } from '../../lib/clipboard';
 import { logActivity } from '../../lib/supabase';
@@ -8,17 +8,23 @@ import { TotpDisplay } from './TotpDisplay';
 
 interface CardActions {
   onEdit: () => void;
-  onShare: () => void;
+  /** Omitted for items that can't be shared (team items). */
+  onShare?: () => void;
+  onHistory: () => void;
   onToggleFavorite: () => void;
   onTrash: () => void;
   onRestore: () => void;
   onErase: () => void;
 }
 
-type CredentialCardProps = { credential: Credential } & (
+type CredentialCardProps = {
+  credential: Credential;
+  /** Small label above the title, e.g. "Work · Acme Corp" or "From alice@...". */
+  label?: string;
+} & (
   | (CardActions & { readOnly?: false })
   /** Read-only view (e.g. Inbox): custom label + custom action buttons. */
-  | ({ readOnly: true; label: string; actions: ReactNode } & Partial<CardActions>)
+  | ({ readOnly: true; actions: ReactNode } & Partial<CardActions>)
 );
 
 function SecretRow({ label, value, credentialId }: { label: string; value: string; credentialId: string }) {
@@ -58,7 +64,7 @@ export function CredentialCard(props: CredentialCardProps) {
         <div className="flex justify-between items-start gap-3 mb-5">
           <div className="min-w-0">
             <span className="text-white/40 font-display text-[10px] uppercase tracking-[0.2em] block mb-2 truncate">
-              <span className="text-indigo-400">{props.readOnly ? props.label : c.category || 'Uncategorized'}</span> <span className="opacity-50 mx-1">•</span> {typeLabel}
+              <span className="text-indigo-400">{props.label || 'Uncategorized'}</span> <span className="opacity-50 mx-1">•</span> {typeLabel}
             </span>
             <h3 title={c.title} className="font-serif text-2xl font-bold text-white tracking-tight [overflow-wrap:anywhere]">{c.title}</h3>
           </div>
@@ -128,7 +134,8 @@ export function CredentialCard(props: CredentialCardProps) {
           </>
         ) : (
           <>
-            {!c.decryptError && <button onClick={props.onShare} aria-label="Share" title="Share" className={`${iconButton} hover:text-cyan-400`}><Share2 size={16} /></button>}
+            {!c.decryptError && props.onShare && <button onClick={props.onShare} aria-label="Share" title="Share" className={`${iconButton} hover:text-cyan-400`}><Share2 size={16} /></button>}
+            {!c.decryptError && <button onClick={props.onHistory} aria-label="Version history" title="Version history" className={`${iconButton} hover:text-amber-300`}><History size={16} /></button>}
             {!c.decryptError && <button onClick={props.onEdit} aria-label="Edit" title="Edit" className={iconButton}><Edit3 size={16} /></button>}
             <button onClick={props.onTrash} aria-label="Move to trash" title="Move to trash" className={`${iconButton} hover:text-red-400`}><Trash2 size={16} /></button>
           </>

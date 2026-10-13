@@ -1,212 +1,318 @@
-import React, { useEffect, useState } from "react";
-import { supabase } from "../lib/supabase";
-import { motion, AnimatePresence } from "framer-motion";
-import { Users, Plus, Shield, Key, X, UserPlus } from "lucide-react";
-import toast from "react-hot-toast";
-import { useAuth } from "../context/AuthContext";
-import { generateVaultKey, encryptWithPublicKey, decryptWithPrivateKey, importPublicKey } from "../lib/crypto";
+import React, { useCallback, useEffect, useState } from 'react';
+import { History, LogOut, Pencil, Plus, Shield, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { supabase, logActivity } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
+import { Credential } from '../lib/vault';
+import {
+  Team, TeamMember, TeamRole, canManageItems, createTeam, inviteMember, loadMembers,
+  leaveTeam, loadTeamItems, loadTeams, removeMemberAndRotate, rotateTeamKey, unwrapTeamKey,
+} from '../lib/teams';
+import { CredentialForm } from '../components/CredentialForm';
+import { CredentialCard } from '../components/vault/CredentialCard';
+import { HistoryDialog } from '../components/vault/HistoryDialog';
+import { Modal } from '../components/Modal';
+
+const inputClass = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-emerald-500';
+const primary = 'px-4 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white rounded-xl font-display text-xs uppercase tracking-widest cursor-pointer border-none flex items-center gap-2 disabled:opacity-50';
+const ghost = 'px-3 py-2 bg-white/5 hover:bg-white/10 text-white/80 rounded-lg font-display text-[10px] uppercase tracking-widest cursor-pointer border-none flex items-center gap-2';
+const smallAction = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] uppercase tracking-widest font-display bg-transparent border-none cursor-pointer text-white/60 hover:text-white hover:bg-white/10';
+
+type Dialog =
+  | { kind: 'createTeam' }
+  | { kind: 'rename' }
+  | { kind: 'deleteTeam' }
+  | { kind: 'invite' }
+  | { kind: 'remove'; member: TeamMember }
+  | { kind: 'item'; credential: Credential | null }
+  | { kind: 'eraseItem'; credential: Credential }
+  | { kind: 'history'; credential: Credential }
+  | null;
 
 export default function Vaults() {
-  const [vaults, setVaults] = useState<any[]>([]);
-  const [showCreate, setShowCreate] = useState(false);
-  const [newVaultName, setNewVaultName] = useState("");
-  const [activeVault, setActiveVault] = useState<any>(null);
-  const [members, setMembers] = useState<any[]>([]);
-  const [showInvite, setShowInvite] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState("");
   const { user, privateKey } = useAuth();
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [active, setActive] = useState<Team | null>(null);
+  const [teamKey, setTeamKey] = useState<CryptoKey | null>(null);
+  const [items, setItems] = useState<Credential[]>([]);
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [tab, setTab] = useState<'items' | 'members'>('items');
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [text, setText] = useState('');
+  const [inviteRole, setInviteRole] = useState<'member' | 'admin'>('member');
+  const [busy, setBusy] = useState(false);
 
-  const loadVaults = async () => {
+  const refreshTeams = useCallback(async () => {
+    if (!user) return [];
     try {
-      const { data, error } = await supabase.from('shared_vaults').select('*').order('created_at', { ascending: false });
-      if (error) throw error;
-      setVaults(data || []);
-    } catch {
-      toast.error("Failed to load vaults");
+      const list = await loadTeams(user.id);
+      setTeams(list);
+      return list;
+    } catch (err) {
+      toast.error((err as Error).message || 'Failed to load teams');
+      return [];
     }
-  };
+  }, [user]);
 
-  useEffect(() => { loadVaults(); }, []);
+  useEffect(() => { refreshTeams(); }, [refreshTeams]);
 
-  const handleCreateVault = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newVaultName.trim() || !user || !privateKey) return;
-
+  const openTeam = useCallback(async (team: Team) => {
+    if (!privateKey) return;
+    setActive(team);
+    setItems([]);
+    setMembers([]);
     try {
-      // 1. Generate a new SharedVaultKey (AES-GCM 256)
-      const sharedVaultKey = await generateVaultKey();
-      
-      // 2. Export and encrypt the SharedVaultKey with the creator's RSA Public Key
-      const { data: profile } = await supabase.from('profiles').select('public_key').eq('id', user.id).single();
-      if (!profile || !profile.public_key) throw new Error("Could not load your public key");
-      
-      const pubKey = await importPublicKey(profile.public_key);
-      const exportedItemKey = await window.crypto.subtle.exportKey("raw", sharedVaultKey);
-      const itemKeyBase64 = btoa(String.fromCharCode(...new Uint8Array(exportedItemKey)));
-      const wrappedVaultKey = await encryptWithPublicKey(pubKey, itemKeyBase64);
-
-      // 3. Create the vault and its owner membership atomically. Direct owner
-      // inserts are intentionally blocked by RLS to prevent role forgery.
-      const { error: createError } = await supabase.rpc('create_shared_vault', {
-        p_name: newVaultName.trim(),
-        p_wrapped_vault_key: wrappedVaultKey
-      });
-      if (createError) throw createError;
-
-      toast.success("Shared Vault Created!");
-      setShowCreate(false);
-      setNewVaultName("");
-      loadVaults();
-    } catch (e: any) {
-      toast.error(e.message || "Failed to create vault");
+      let key = await unwrapTeamKey(team.wrappedKey, privateKey);
+      if (team.keyRotationNeeded && canManageItems(team.role)) {
+        // Someone left or was removed since the last rotation: re-key now.
+        key = await rotateTeamKey(team.id, key);
+        toast.success('A member left this team, so its key was rotated.');
+      }
+      setTeamKey(key);
+      const [loadedItems, loadedMembers] = await Promise.all([loadTeamItems(team.id, key), loadMembers(team.id)]);
+      setItems(loadedItems);
+      setMembers(loadedMembers);
+    } catch (err) {
+      setTeamKey(null);
+      toast.error(`Couldn't open "${team.name}": ${(err as Error).message}`);
     }
+  }, [privateKey]);
+
+  const reopen = async (teamId: string) => {
+    const list = await refreshTeams();
+    const team = list.find((t) => t.id === teamId);
+    if (team) await openTeam(team); else { setActive(null); setTeamKey(null); }
   };
 
-  const loadMembers = async (vaultId: string) => {
-    const { data } = await supabase.from('vault_members').select('id, role, profiles!user_id(email)').eq('vault_id', vaultId);
-    if (data) setMembers(data);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    try { await action(); setDialog(null); setText(''); }
+    catch (err) { toast.error((err as Error).message); }
+    finally { setBusy(false); }
   };
 
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeVault || !privateKey) return;
+  const manager = active ? canManageItems(active.role) : false;
+  const isOwner = active?.role === 'owner';
+  const canRemove = (m: TeamMember) => m.userId !== user?.id && m.role !== 'owner' && (isOwner || (active?.role === 'admin' && m.role === 'member'));
 
-    try {
-      // 1. Resolve the invited user without exposing the full profile directory.
-      const { data: recipientData, error: profileErr } = await supabase
-        .rpc('get_sharing_recipient', { p_email: inviteEmail })
-        .maybeSingle();
-      const profile = recipientData as { id: string; public_key: string } | null;
-      if (profileErr || !profile?.public_key) throw new Error(`User ${inviteEmail} not found`);
-
-      // 2. Decrypt the SharedVaultKey using our Private Key
-      const { data: myMemberRecord } = await supabase.from('vault_members').select('wrapped_vault_key').eq('vault_id', activeVault.id).eq('user_id', user?.id).single();
-      if (!myMemberRecord) throw new Error("Could not find your vault key");
-
-      const itemKeyBase64 = await decryptWithPrivateKey(privateKey, myMemberRecord.wrapped_vault_key);
-      
-      // 3. Re-encrypt the SharedVaultKey using the recipient's Public Key
-      const recipientPubKey = await importPublicKey(profile.public_key);
-      const wrappedVaultKey = await encryptWithPublicKey(recipientPubKey, itemKeyBase64);
-
-      // 4. Add them to vault_members
-      const { error } = await supabase.from('vault_members').insert({
-        vault_id: activeVault.id,
-        user_id: profile.id,
-        role: 'member',
-        wrapped_vault_key: wrappedVaultKey
-      });
-      if (error) throw error;
-
-      toast.success("User added to vault!");
-      setShowInvite(false);
-      setInviteEmail("");
-      loadMembers(activeVault.id);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to invite user");
-    }
-  };
+  const changeRole = (m: TeamMember, role: Exclude<TeamRole, 'owner'>) => run(async () => {
+    const { error } = await supabase.from('vault_members').update({ role }).eq('id', m.id);
+    if (error) throw error;
+    logActivity('Changed Team Role', 'team', active!.id, { role });
+    setMembers(await loadMembers(active!.id));
+  });
 
   return (
     <div className="w-full">
-      <div className="mb-12 border-b border-white/10 pb-6 flex justify-between items-end">
+      <div className="mb-10 border-b border-white/10 pb-6 flex justify-between items-end flex-wrap gap-4">
         <div className="flex items-center gap-4">
           <Users size={32} className="text-white/50" />
           <div>
-            <span className="text-white/50 tracking-[0.2em] text-[10px] uppercase font-display block">Organization</span>
-            <h2 className="text-4xl font-serif bg-gradient-to-r from-teal-400 to-emerald-400 text-transparent bg-clip-text">Shared Vaults</h2>
+            <span className="text-white/50 tracking-[0.2em] text-[10px] uppercase font-display block">End-to-end encrypted</span>
+            <h2 className="text-4xl font-serif bg-gradient-to-r from-teal-400 to-emerald-400 text-transparent bg-clip-text m-0">Teams</h2>
           </div>
         </div>
-        <button onClick={() => setShowCreate(true)} className="px-5 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white rounded-xl font-display text-xs uppercase tracking-widest transition-all shadow-lg shadow-emerald-500/20 cursor-pointer flex items-center gap-2">
-          <Plus size={16} /> New Vault
-        </button>
+        <button onClick={() => { setText(''); setDialog({ kind: 'createTeam' }); }} className={primary}><Plus size={16} /> New Team</button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-1 space-y-4">
-          {vaults.length === 0 && <p className="text-white/40 italic font-serif">You aren't in any shared vaults yet.</p>}
-          {vaults.map(v => (
-            <div 
-              key={v.id} 
-              onClick={() => { setActiveVault(v); loadMembers(v.id); }}
-              className={`p-5 rounded-2xl cursor-pointer transition-all border ${activeVault?.id === v.id ? 'bg-white/10 border-emerald-500/50 shadow-lg shadow-emerald-500/10' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
+        <aside className="lg:col-span-1 space-y-3">
+          {teams.length === 0 && <p className="text-white/40 italic font-serif">You aren't in any teams yet. Create one to share items with colleagues.</p>}
+          {teams.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => { setTab('items'); openTeam(t); }}
+              className={`w-full text-left p-5 rounded-2xl cursor-pointer transition-all border ${active?.id === t.id ? 'bg-white/10 border-emerald-500/50' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
             >
-              <h3 className="text-xl font-serif text-white font-bold mb-1 flex items-center gap-2"><Shield size={16} className="text-emerald-400" /> {v.name}</h3>
-              <p className="text-white/40 text-[10px] uppercase tracking-widest font-display">ID: {v.id.split('-')[0]}</p>
-            </div>
+              <span className="text-xl font-serif text-white font-bold flex items-center gap-2"><Shield size={16} className="text-emerald-400 shrink-0" /> <span className="truncate">{t.name}</span></span>
+              <span className="text-white/40 text-[10px] uppercase tracking-widest font-display">{t.role}</span>
+            </button>
           ))}
-        </div>
+        </aside>
 
-        {activeVault && (
-          <div className="lg:col-span-2 bg-[#0a0a0a] border border-white/10 rounded-3xl p-8">
-            <div className="flex justify-between items-start mb-8 border-b border-white/10 pb-6">
-              <div>
-                <h3 className="text-3xl font-serif text-white">{activeVault.name}</h3>
-                <span className="text-emerald-400/80 text-xs font-mono mt-2 block flex items-center gap-2"><Key size={12} /> End-to-End Encrypted Workspace</span>
+        {active && (
+          <section className="lg:col-span-2 bg-[#0a0a0a]/80 border border-white/10 rounded-3xl p-6 md:p-8 min-w-0">
+            <div className="flex justify-between items-start gap-4 flex-wrap mb-6 border-b border-white/10 pb-6">
+              <div className="min-w-0">
+                <h3 className="text-3xl font-serif text-white m-0 truncate">{active.name}</h3>
+                <span className="text-emerald-400/80 text-xs">You are {/^[aeiou]/.test(active.role) ? 'an' : 'a'} {active.role} · {manager ? 'can add and edit items' : 'read-only access'}</span>
               </div>
-              <button onClick={() => setShowInvite(true)} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg font-display text-[10px] uppercase tracking-widest transition-colors cursor-pointer flex items-center gap-2">
-                <UserPlus size={14} /> Invite
-              </button>
+              <div className="flex gap-2 flex-wrap">
+                {manager && <button onClick={() => { setText(active.name); setDialog({ kind: 'rename' }); }} className={ghost}><Pencil size={12} /> Rename</button>}
+                {isOwner
+                  ? <button onClick={() => setDialog({ kind: 'deleteTeam' })} className={`${ghost} hover:text-red-300`}><Trash2 size={12} /> Delete</button>
+                  : <button onClick={() => run(async () => {
+                      const me = members.find((m) => m.userId === user?.id);
+                      if (!me || !confirm(`Leave "${active.name}"? You'll lose access to its items.`)) return;
+                      await leaveTeam(active.id, me.id);
+                      await reopen(active.id);
+                    })} className={`${ghost} hover:text-red-300`}><LogOut size={12} /> Leave</button>}
+              </div>
             </div>
 
-            <h4 className="text-white/50 text-[10px] uppercase tracking-[0.2em] font-display mb-4">Vault Members</h4>
-            <div className="space-y-3">
-              {members.map(m => (
-                <div key={m.id} className="flex items-center justify-between p-4 rounded-xl bg-white/5 border border-white/5">
-                  <div>
-                    <p className="text-white font-mono text-sm">{m.profiles?.email}</p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span className="text-white/30 text-[10px] uppercase tracking-widest font-display px-2 py-1 bg-white/5 rounded-md">{m.role}</span>
-                  </div>
-                </div>
+            <div className="flex gap-1 mb-6 bg-white/5 rounded-full p-1 border border-white/10 w-fit" role="tablist">
+              {(['items', 'members'] as const).map((t) => (
+                <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-display uppercase tracking-widest border-none cursor-pointer ${tab === t ? 'bg-white/20 text-white' : 'bg-transparent text-white/50'}`}>
+                  {t === 'items' ? `Items (${items.length})` : `Members (${members.length})`}
+                </button>
               ))}
             </div>
-          </div>
+
+            {tab === 'items' ? (
+              <>
+                {manager && <button onClick={() => setDialog({ kind: 'item', credential: null })} className={`${primary} mb-6`}><Plus size={14} /> Add team item</button>}
+                {!teamKey ? (
+                  <p className="text-white/50 text-sm">Decrypting team key...</p>
+                ) : items.length === 0 ? (
+                  <p className="text-white/40 font-serif italic">No items in this team yet.</p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {items.map((c) => manager ? (
+                      <CredentialCard key={c.id} credential={c} label={active.name}
+                        onEdit={() => setDialog({ kind: 'item', credential: c })}
+                        onHistory={() => setDialog({ kind: 'history', credential: c })}
+                        onToggleFavorite={() => undefined}
+                        onTrash={() => setDialog({ kind: 'eraseItem', credential: c })}
+                        onRestore={() => undefined}
+                        onErase={() => undefined}
+                      />
+                    ) : (
+                      <CredentialCard key={c.id} credential={c} label={active.name} readOnly
+                        actions={<button onClick={() => setDialog({ kind: 'history', credential: c })} className={smallAction}><History size={14} /> History</button>}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                {manager && <button onClick={() => { setText(''); setInviteRole('member'); setDialog({ kind: 'invite' }); }} className={`${primary} mb-6`}><UserPlus size={14} /> Invite</button>}
+                <ul className="space-y-3 list-none p-0 m-0">
+                  {members.map((m) => (
+                    <li key={m.id} className="flex items-center justify-between gap-3 p-4 rounded-xl bg-white/5 border border-white/5 flex-wrap">
+                      <span className="text-white font-mono text-sm truncate min-w-0">{m.email}{m.userId === user?.id && <span className="text-white/40"> (you)</span>}</span>
+                      <span className="flex items-center gap-2">
+                        {isOwner && m.role !== 'owner' ? (
+                          <select value={m.role} onChange={(e) => changeRole(m, e.target.value as 'admin' | 'member')} disabled={busy} aria-label={`Role for ${m.email}`}
+                            className="bg-white/5 border border-white/10 rounded-md px-2 py-1 text-white/80 text-[10px] uppercase tracking-widest">
+                            <option value="member" className="bg-[#111]">Member</option>
+                            <option value="admin" className="bg-[#111]">Admin</option>
+                          </select>
+                        ) : (
+                          <span className="text-white/40 text-[10px] uppercase tracking-widest font-display px-2 py-1 bg-white/5 rounded-md">{m.role}</span>
+                        )}
+                        {canRemove(m) && (
+                          <button onClick={() => setDialog({ kind: 'remove', member: m })} aria-label={`Remove ${m.email}`} className="text-white/40 hover:text-red-400 bg-transparent border-none cursor-pointer p-1"><UserMinus size={16} /></button>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-white/40 text-xs mt-4">Members can read items. Admins can also add, edit and invite members. Only the owner can manage admins or delete the team.</p>
+              </>
+            )}
+          </section>
         )}
       </div>
 
-      <AnimatePresence>
-        {showCreate && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="w-full max-w-md bg-[#0a0a0a]/90 backdrop-blur-xl border border-white/10 p-8 relative">
-              <button onClick={() => setShowCreate(false)} className="absolute top-4 right-4 text-white/40 hover:text-white cursor-pointer bg-transparent border-none"><X size={20} /></button>
-              <h2 className="text-2xl font-serif mb-2 flex items-center gap-3"><Shield className="text-emerald-400" /> Create Shared Vault</h2>
-              <p className="text-white/40 text-xs mb-6">A new encryption key will be generated for this vault.</p>
-              
-              <form onSubmit={handleCreateVault} className="space-y-5">
-                <div>
-                  <label className="text-xs font-medium text-white/70 block mb-1.5">Vault Name</label>
-                  <input required autoFocus type="text" value={newVaultName} onChange={e => setNewVaultName(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all text-sm backdrop-blur-sm" placeholder="e.g. Engineering Team" />
-                </div>
-                <button type="submit" className="w-full py-3.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white font-medium text-sm transition-all shadow-lg shadow-emerald-500/25 mt-6 cursor-pointer">
-                  Generate & Create
-                </button>
-              </form>
-            </motion.div>
-          </div>
-        )}
+      {dialog?.kind === 'createTeam' && (
+        <Modal title="Create Team" onClose={() => setDialog(null)} size="sm">
+          <form onSubmit={(e: React.FormEvent) => { e.preventDefault(); run(async () => { const id = await createTeam(user!.id, text); toast.success('Team created'); await reopen(id); }); }} className="space-y-4">
+            <p className="text-white/50 text-sm m-0">A new encryption key is generated for this team. Only members can decrypt its items.</p>
+            <input required autoFocus value={text} onChange={(e) => setText(e.target.value)} maxLength={80} className={inputClass} placeholder="e.g. Engineering" aria-label="Team name" />
+            <button type="submit" disabled={busy || !text.trim()} className={`${primary} w-full justify-center`}>{busy ? 'Creating...' : 'Create'}</button>
+          </form>
+        </Modal>
+      )}
 
-        {showInvite && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="w-full max-w-md bg-[#0a0a0a]/90 backdrop-blur-xl border border-white/10 p-8 relative">
-              <button onClick={() => setShowInvite(false)} className="absolute top-4 right-4 text-white/40 hover:text-white cursor-pointer bg-transparent border-none"><X size={20} /></button>
-              <h2 className="text-2xl font-serif mb-2 flex items-center gap-3"><UserPlus className="text-emerald-400" /> Invite to Vault</h2>
-              <p className="text-white/40 text-xs mb-6">Their browser will decrypt the Vault Key automatically.</p>
-              
-              <form onSubmit={handleInvite} className="space-y-5">
-                <div>
-                  <label className="text-xs font-medium text-white/70 block mb-1.5">User Email</label>
-                  <input required autoFocus type="email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all text-sm backdrop-blur-sm" placeholder="colleague@example.com" />
-                </div>
-                <button type="submit" className="w-full py-3.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white font-medium text-sm transition-all shadow-lg shadow-emerald-500/25 mt-6 cursor-pointer">
-                  Encrypt & Invite
-                </button>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {dialog?.kind === 'rename' && active && (
+        <Modal title="Rename Team" onClose={() => setDialog(null)} size="sm">
+          <form onSubmit={(e: React.FormEvent) => { e.preventDefault(); run(async () => {
+            const { data, error } = await supabase.from('shared_vaults').update({ name: text.trim(), updated_at: new Date().toISOString() }).eq('id', active.id).select('id');
+            if (error) throw error;
+            if (!data?.length) throw new Error('Rename needs the latest database update (migration 20261013000000).');
+            await reopen(active.id);
+          }); }} className="space-y-4">
+            <input required autoFocus value={text} onChange={(e) => setText(e.target.value)} maxLength={80} className={inputClass} aria-label="Team name" />
+            <button type="submit" disabled={busy || !text.trim()} className={`${primary} w-full justify-center`}>Save</button>
+          </form>
+        </Modal>
+      )}
+
+      {dialog?.kind === 'deleteTeam' && active && (
+        <Modal title={`Delete "${active.name}"?`} onClose={() => setDialog(null)} size="sm" tone="danger">
+          <p className="text-white/60 text-sm mb-6">All {items.length} team item(s) are permanently deleted for every member. This cannot be undone.</p>
+          <button disabled={busy} onClick={() => run(async () => {
+            const { data, error } = await supabase.from('shared_vaults').delete().eq('id', active.id).select('id');
+            if (error) throw error;
+            if (!data?.length) throw new Error('Delete needs the latest database update (migration 20261013000000).');
+            logActivity('Deleted Team', 'team', active.id);
+            setActive(null); setTeamKey(null);
+            await refreshTeams();
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest font-display border-none cursor-pointer disabled:opacity-50">Delete team</button>
+        </Modal>
+      )}
+
+      {dialog?.kind === 'invite' && active && teamKey && (
+        <Modal title="Invite to Team" onClose={() => setDialog(null)} size="sm">
+          <form onSubmit={(e: React.FormEvent) => { e.preventDefault(); run(async () => {
+            await inviteMember(active.id, teamKey, text, inviteRole);
+            toast.success(`${text} added`);
+            setMembers(await loadMembers(active.id));
+          }); }} className="space-y-4">
+            <p className="text-white/50 text-sm m-0">They must already have a VaultGuru account with a master password set.</p>
+            <input required autoFocus type="email" value={text} onChange={(e) => setText(e.target.value)} className={inputClass} placeholder="colleague@company.com" aria-label="Email" />
+            {isOwner && (
+              <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as 'member' | 'admin')} className={inputClass} aria-label="Role">
+                <option value="member" className="bg-[#111]">Member (read-only)</option>
+                <option value="admin" className="bg-[#111]">Admin (can edit and invite)</option>
+              </select>
+            )}
+            <button type="submit" disabled={busy || !text.trim()} className={`${primary} w-full justify-center`}>{busy ? 'Encrypting...' : 'Invite'}</button>
+          </form>
+        </Modal>
+      )}
+
+      {dialog?.kind === 'remove' && active && teamKey && (
+        <Modal title={`Remove ${dialog.member.email}?`} onClose={() => setDialog(null)} size="sm" tone="danger">
+          <p className="text-white/60 text-sm mb-6">
+            They lose access immediately. VaultGuru then re-encrypts all {items.length} team item(s) with a new key, so any copy they kept of the old key is useless.
+          </p>
+          <button disabled={busy} onClick={() => run(async () => {
+            await removeMemberAndRotate(active.id, teamKey, dialog.member);
+            toast.success('Member removed and team key rotated');
+            await reopen(active.id);
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest font-display border-none cursor-pointer disabled:opacity-50">
+            {busy ? 'Re-encrypting...' : 'Remove & rotate key'}
+          </button>
+        </Modal>
+      )}
+
+      {dialog?.kind === 'item' && active && teamKey && (
+        <Modal title={dialog.credential ? 'Edit Team Item' : `New item in ${active.name}`} onClose={() => setDialog(null)} size="lg">
+          <CredentialForm credential={dialog.credential} team={{ id: active.id, key: teamKey }}
+            onSuccess={async () => { setDialog(null); toast.success('Saved'); setItems(await loadTeamItems(active.id, teamKey)); }} />
+        </Modal>
+      )}
+
+      {dialog?.kind === 'eraseItem' && active && teamKey && (
+        <Modal title="Delete team item?" onClose={() => setDialog(null)} size="sm" tone="danger">
+          <p className="text-white/60 text-sm mb-6">"{dialog.credential.title}" is deleted for everyone in {active.name}.</p>
+          <button disabled={busy} onClick={() => run(async () => {
+            const { error } = await supabase.from('credentials').delete().eq('id', dialog.credential.id);
+            if (error) throw error;
+            logActivity('Deleted Team Item', 'credential', dialog.credential.id);
+            setItems(await loadTeamItems(active.id, teamKey));
+          })} className="w-full py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs uppercase tracking-widest font-display border-none cursor-pointer disabled:opacity-50">Delete</button>
+        </Modal>
+      )}
+
+      {dialog?.kind === 'history' && teamKey && active && (
+        <HistoryDialog credential={dialog.credential} encryptionKey={teamKey} canRestore={manager}
+          onClose={() => setDialog(null)}
+          onRestored={async () => { setDialog(null); setItems(await loadTeamItems(active.id, teamKey)); }} />
+      )}
     </div>
   );
 }

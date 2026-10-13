@@ -7,6 +7,7 @@ import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { getSmartColumnMapping } from './groqService';
 import { CredentialType, encryptCredentialFields } from './vault';
+import { ensureNamed, loadNamed } from './taxonomy';
 
 export type ImportRow = Record<string, string>;
 
@@ -31,7 +32,7 @@ export const MAPPING_LABELS: Record<MappingField, string> = {
   descriptionColumn: 'Description',
   categoryColumn: 'Category',
   typeColumn: 'Record type',
-  projectColumn: 'Project',
+  projectColumn: 'Client / project',
 };
 
 export interface PreparedImport {
@@ -192,9 +193,6 @@ export function classifyRow(typeHint: string, values: { password: string; apiKey
   return 'password';
 }
 
-const rootFolderName = (fileName: string) =>
-  (fileName.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, '').trim() || 'VaultGuru Import').slice(0, 80);
-
 const hostOf = (url: string) => {
   try { return new URL(url.includes('://') ? url : `https://${url}`).hostname; } catch { return ''; }
 };
@@ -217,7 +215,7 @@ export async function runImport(prepared: PreparedImport, user: User, vaultKey: 
     return {
       type,
       category: pick(row, 'categoryColumn').slice(0, 80) || GROUPS[type],
-      project: pick(row, 'projectColumn').slice(0, 80) || 'General',
+      project: pick(row, 'projectColumn').slice(0, 80),
       fields: {
         title: pick(row, 'titleColumn') || hostOf(url) || username || 'Imported Record',
         username, password, apiKey, secretKey, url, notes,
@@ -227,25 +225,15 @@ export async function runImport(prepared: PreparedImport, user: User, vaultKey: 
     };
   });
 
-  // Folder tree: <file name> / <project> / <type group>
-  onProgress?.('Creating folders...');
-  const { data: existing, error: foldersError } = await supabase.from('folders').select('id, name, parent_id').eq('owner_id', user.id);
-  if (foldersError) throw foldersError;
-  const cache = new Map((existing || []).map((f) => [`${f.parent_id || 'root'}:${f.name}`, f.id as string]));
-  const ensureFolder = async (name: string, parentId: string | null) => {
-    const key = `${parentId || 'root'}:${name}`;
-    if (cache.has(key)) return cache.get(key)!;
-    const { data, error } = await supabase.from('folders').insert({ owner_id: user.id, name, parent_id: parentId }).select('id').single();
-    if (error) throw error;
-    cache.set(key, data.id);
-    return data.id as string;
-  };
-  const rootName = rootFolderName(prepared.fileName);
-  const rootId = await ensureFolder(rootName, null);
-  const folderIds: string[] = [];
+  // Category and project/client names become encrypted categories and clients.
+  onProgress?.('Creating categories and clients...');
+  const categories = await loadNamed('categories', user.id, vaultKey);
+  const clients = await loadNamed('clients', user.id, vaultKey);
+  const categoryIds: string[] = [];
+  const clientIds: (string | null)[] = [];
   for (const r of records) {
-    const projectId = await ensureFolder(r.project, rootId);
-    folderIds.push(await ensureFolder(GROUPS[r.type], projectId));
+    categoryIds.push(await ensureNamed('categories', user.id, vaultKey, r.category, categories));
+    clientIds.push(r.project ? await ensureNamed('clients', user.id, vaultKey, r.project, clients) : null);
   }
 
   onProgress?.(`Encrypting ${records.length} records...`);
@@ -253,8 +241,8 @@ export async function runImport(prepared: PreparedImport, user: User, vaultKey: 
     ...(await encryptCredentialFields(r.fields, vaultKey)),
     owner_id: user.id,
     credential_type: r.type,
-    category: r.category,
-    folder_id: folderIds[i],
+    category_id: categoryIds[i],
+    client_id: clientIds[i],
   })));
 
   let imported = 0;
@@ -270,5 +258,10 @@ export async function runImport(prepared: PreparedImport, user: User, vaultKey: 
       imported += batch.length;
     }
   }
-  return { imported, failed, folder: rootName };
+  return {
+    imported,
+    failed,
+    categories: new Set(categoryIds).size,
+    clients: new Set(clientIds.filter(Boolean)).size,
+  };
 }

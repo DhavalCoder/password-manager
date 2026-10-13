@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Download, FileText, Folder, Key, KeyRound, Plus, Search, Share2, Star, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Briefcase, Download, FileText, Folder, Key, KeyRound, Plus, Search, Share2, Star, Trash2, Upload } from 'lucide-react';
 import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { Credential, loadCredentials } from '../lib/vault';
@@ -11,12 +11,15 @@ import { CredentialCard } from '../components/vault/CredentialCard';
 import { ShareDialog } from '../components/vault/ShareDialog';
 import { ImportDialog } from '../components/vault/ImportDialog';
 import { DeleteVaultDialog, ExportDialog } from '../components/vault/VaultDialogs';
+import { HistoryDialog } from '../components/vault/HistoryDialog';
+import { NamedItem, isMissingTable, loadNamed } from '../lib/taxonomy';
 
 type ViewMode = 'all' | 'favorites' | 'trash';
 type DialogState =
   | { kind: 'add' }
   | { kind: 'edit'; credential: Credential }
   | { kind: 'share'; credential: Credential }
+  | { kind: 'history'; credential: Credential }
   | { kind: 'erase'; credential: Credential }
   | { kind: 'import' }
   | { kind: 'export' }
@@ -24,7 +27,8 @@ type DialogState =
   | null;
 
 const ITEMS_PER_PAGE = 12;
-const UNCATEGORIZED = 'Uncategorized';
+/** URL value for the "no category" filter. */
+const NONE = 'none';
 
 const pillButton = 'border border-white/20 hover:border-white/60 px-4 py-2 rounded-full text-xs font-display uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer bg-transparent text-white/60 hover:text-white';
 
@@ -33,6 +37,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterCategory = searchParams.get('category');
+  const filterClient = searchParams.get('client');
 
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,12 +46,21 @@ export default function Dashboard() {
   const [viewMode, setViewMode] = useState<ViewMode>('all');
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<DialogState>(null);
+  const [categoryList, setCategoryList] = useState<NamedItem[]>([]);
+  const [clientList, setClientList] = useState<NamedItem[]>([]);
+  const [taxonomyMissing, setTaxonomyMissing] = useState(false);
 
   const reload = useCallback(async () => {
     if (!user || !vaultKey) return;
     try {
-      const { credentials: loaded, fromCache } = await loadCredentials(user.id, vaultKey);
+      const [{ credentials: loaded, fromCache }, cats, clis] = await Promise.all([
+        loadCredentials(user.id, vaultKey),
+        loadNamed('categories', user.id, vaultKey).catch((err) => { if (isMissingTable(err)) { setTaxonomyMissing(true); return []; } throw err; }),
+        loadNamed('clients', user.id, vaultKey).catch((err) => { if (isMissingTable(err)) return []; throw err; }),
+      ]);
       setCredentials(loaded);
+      setCategoryList(cats);
+      setClientList(clis);
       if (fromCache) toast('You are offline: showing your last synced vault (read-only).', { icon: '✈️' });
     } catch (err) {
       toast.error((err as Error).message || 'Failed to load your vault');
@@ -116,11 +130,19 @@ export default function Dashboard() {
   const active = useMemo(() => credentials.filter((c) => !c.deletedAt), [credentials]);
   const trashCount = credentials.length - active.length;
 
-  const categories = useMemo(() => {
+  const categoryName = useMemo(() => new Map(categoryList.map((c) => [c.id, c.name])), [categoryList]);
+  const clientName = useMemo(() => new Map(clientList.map((c) => [c.id, c.name])), [clientList]);
+  const labelFor = (c: Credential) =>
+    [c.categoryId ? categoryName.get(c.categoryId) : null, c.clientId ? clientName.get(c.clientId) : null].filter(Boolean).join(' · ');
+
+  // Category tiles: every category plus "Uncategorized", with active-item counts.
+  const categoryTiles = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const c of active) counts.set(c.category || UNCATEGORIZED, (counts.get(c.category || UNCATEGORIZED) || 0) + 1);
-    return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [active]);
+    for (const c of active) counts.set(c.categoryId ?? NONE, (counts.get(c.categoryId ?? NONE) || 0) + 1);
+    const tiles = categoryList.map((cat) => ({ id: cat.id, name: cat.name, count: counts.get(cat.id) || 0 }));
+    if (counts.get(NONE)) tiles.push({ id: NONE, name: 'Uncategorized', count: counts.get(NONE)! });
+    return tiles;
+  }, [active, categoryList]);
 
   const stats = useMemo(() => ({
     total: active.length,
@@ -133,22 +155,27 @@ export default function Dashboard() {
     return credentials
       .filter((c) => (viewMode === 'trash' ? !!c.deletedAt : !c.deletedAt))
       .filter((c) => viewMode !== 'favorites' || c.isFavorite)
-      .filter((c) => !filterCategory || (c.category || UNCATEGORIZED) === filterCategory)
-      .filter((c) => !q || [c.title, c.username, c.url, c.category, c.notes].some((v) => v.toLowerCase().includes(q)))
+      .filter((c) => !filterCategory || (c.categoryId ?? NONE) === filterCategory)
+      .filter((c) => !filterClient || c.clientId === filterClient)
+      .filter((c) => !q || [c.title, c.username, c.url, c.notes, categoryName.get(c.categoryId ?? '') ?? '', clientName.get(c.clientId ?? '') ?? '']
+        .some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite) || a.title.localeCompare(b.title));
-  }, [credentials, viewMode, filterCategory, searchQuery]);
+  }, [credentials, viewMode, filterCategory, filterClient, searchQuery, categoryName, clientName]);
 
   const totalPages = Math.max(1, Math.ceil(displayed.length / ITEMS_PER_PAGE));
   const currentPage = Math.min(page, totalPages);
   const paged = displayed.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
 
   const changeView = (mode: ViewMode) => { setViewMode(mode); setPage(1); };
-  const openCategory = (name: string | null) => {
+  const openCategory = (id: string | null) => {
     setPage(1);
-    setSearchParams(name ? { category: name } : {});
+    setSearchParams(id ? { category: id } : {});
   };
+  const filterTitle = filterCategory
+    ? (filterCategory === NONE ? 'Uncategorized' : categoryName.get(filterCategory) ?? 'Category')
+    : filterClient ? clientName.get(filterClient) ?? 'Client' : null;
 
-  const showOverview = !filterCategory && viewMode === 'all' && !searchQuery;
+  const showOverview = !filterCategory && !filterClient && viewMode === 'all' && !searchQuery;
   const closeDialog = () => setDialog(null);
 
   return (
@@ -158,12 +185,13 @@ export default function Dashboard() {
           <div>
             <span className="text-white/50 tracking-[0.2em] text-[10px] uppercase font-display block">Secure Repository</span>
             <div className="flex items-center gap-3">
-              {filterCategory && (
+              {filterTitle && (
                 <button onClick={() => openCategory(null)} className="text-white/50 hover:text-white bg-transparent border-none cursor-pointer p-0" aria-label="Back to all items"><ArrowLeft size={18} /></button>
               )}
               <h2 className="text-4xl font-serif bg-gradient-to-r from-blue-400 to-purple-400 text-transparent bg-clip-text m-0">
-                {filterCategory ?? 'Vault'}
+                {filterTitle ?? 'Vault'}
               </h2>
+              {filterClient && <Briefcase size={20} className="text-white/40" aria-label="Client" />}
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -207,6 +235,12 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {taxonomyMissing && (
+        <p className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-sm">
+          Categories, clients and history need the latest database update (migration 20261013000000). Items still work normally.
+        </p>
+      )}
+
       {showOverview && (
         <>
           <section className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10" aria-label="Vault summary">
@@ -231,14 +265,14 @@ export default function Dashboard() {
             ))}
           </section>
 
-          {categories.length > 0 && (
+          {categoryTiles.length > 0 && (
             <section className="mb-10">
               <h3 className="text-white/40 font-display text-[10px] uppercase tracking-[0.2em] mb-4">Categories</h3>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                {categories.map(([name, count]) => (
+                {categoryTiles.map(({ id, name, count }) => (
                   <button
-                    key={name}
-                    onClick={() => openCategory(name)}
+                    key={id}
+                    onClick={() => openCategory(id)}
                     className="text-left p-5 border border-white/15 bg-white/5 hover:bg-white/10 rounded-3xl cursor-pointer transition-colors flex flex-col justify-between gap-4 min-h-[120px]"
                   >
                     <span className="flex justify-between items-start w-full">
@@ -274,11 +308,11 @@ export default function Dashboard() {
                 ? 'Trash is empty.'
                 : viewMode === 'favorites'
                   ? 'No favorites yet. Star an item to pin it here.'
-                  : filterCategory
-                    ? `No items in "${filterCategory}".`
+                  : filterTitle
+                    ? `No items in "${filterTitle}".`
                     : 'Your vault is empty.'}
           </p>
-          {viewMode === 'all' && !searchQuery && !filterCategory && (
+          {viewMode === 'all' && !searchQuery && !filterTitle && (
             <div className="flex gap-3 justify-center">
               <button onClick={() => setDialog({ kind: 'add' })} className={pillButton}><Plus size={12} /> Add an item</button>
               <button onClick={() => setDialog({ kind: 'import' })} className={pillButton}><Upload size={12} /> Import a file</button>
@@ -291,8 +325,10 @@ export default function Dashboard() {
             <CredentialCard
               key={c.id}
               credential={c}
+              label={labelFor(c)}
               onEdit={() => setDialog({ kind: 'edit', credential: c })}
               onShare={() => setDialog({ kind: 'share', credential: c })}
+              onHistory={() => setDialog({ kind: 'history', credential: c })}
               onToggleFavorite={() => toggleFavorite(c)}
               onTrash={() => moveToTrash(c)}
               onRestore={() => restore(c)}
@@ -320,12 +356,16 @@ export default function Dashboard() {
         <Modal title={dialog.kind === 'edit' ? 'Edit Item' : 'New Item'} onClose={closeDialog} size="lg">
           <CredentialForm
             credential={dialog.kind === 'edit' ? dialog.credential : null}
-            categories={categories.map(([name]) => name).filter((n) => n !== UNCATEGORIZED)}
+            categories={categoryList}
+            clients={clientList}
             onSuccess={() => { closeDialog(); reload(); toast.success('Saved'); }}
           />
         </Modal>
       )}
       {dialog?.kind === 'share' && <ShareDialog credential={dialog.credential} onClose={closeDialog} />}
+      {dialog?.kind === 'history' && vaultKey && (
+        <HistoryDialog credential={dialog.credential} encryptionKey={vaultKey} canRestore onClose={closeDialog} onRestored={() => { closeDialog(); reload(); }} />
+      )}
       {dialog?.kind === 'erase' && (
         <Modal title="Delete forever?" onClose={closeDialog} size="sm" tone="danger">
           <p className="text-white/60 text-sm mb-6">"{dialog.credential.title}" will be permanently deleted. This cannot be undone.</p>
@@ -336,7 +376,11 @@ export default function Dashboard() {
         </Modal>
       )}
       {dialog?.kind === 'import' && <ImportDialog onClose={closeDialog} onImported={() => { closeDialog(); reload(); }} />}
-      {dialog?.kind === 'export' && <ExportDialog credentials={credentials} onClose={closeDialog} />}
+      {dialog?.kind === 'export' && <ExportDialog
+          credentials={credentials}
+          labels={(c) => ({ category: categoryName.get(c.categoryId ?? '') ?? '', client: clientName.get(c.clientId ?? '') ?? '' })}
+          onClose={closeDialog}
+        />}
       {dialog?.kind === 'deleteVault' && <DeleteVaultDialog onClose={closeDialog} onDeleted={() => { closeDialog(); setCredentials([]); }} />}
     </div>
   );

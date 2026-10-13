@@ -12,12 +12,36 @@ import {
   CredentialType,
   encryptCredentialFields,
 } from '../lib/vault';
+import { NamedItem, TaxonomyTable, ensureNamed } from '../lib/taxonomy';
 
 interface CredentialFormProps {
   credential?: Credential | null;
-  /** Existing category names, offered as suggestions. */
-  categories?: string[];
+  categories?: NamedItem[];
+  clients?: NamedItem[];
+  /** Save into a team vault with that team's key (no personal category/client). */
+  team?: { id: string; key: CryptoKey };
   onSuccess: () => void;
+}
+
+const NEW_OPTION = '__new__';
+
+/** Select for an encrypted category/client, with an inline "+ New…" option. */
+function TaxonomySelect({ id, label, items, value, onChange, newName, onNewName }: {
+  id: string; label: string; items: NamedItem[]; value: string; onChange: (v: string) => void; newName: string; onNewName: (v: string) => void;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className={labelClass}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputClass} appearance-none`}>
+        <option value="" className="bg-[#111]">None</option>
+        {items.map((c) => <option key={c.id} value={c.id} className="bg-[#111]">{c.name}</option>)}
+        <option value={NEW_OPTION} className="bg-[#111]">+ New {label.toLowerCase()}...</option>
+      </select>
+      {value === NEW_OPTION && (
+        <input autoFocus value={newName} onChange={(e) => onNewName(e.target.value)} maxLength={80} className={`${inputClass} mt-2`} placeholder={`New ${label.toLowerCase()} name`} aria-label={`New ${label.toLowerCase()} name`} />
+      )}
+    </div>
+  );
 }
 
 const inputClass =
@@ -52,10 +76,14 @@ function SecretInput({ id, value, onChange, placeholder }: { id: string; value: 
   );
 }
 
-export function CredentialForm({ credential, categories = [], onSuccess }: CredentialFormProps) {
-  const { user, vaultKey } = useAuth();
+export function CredentialForm({ credential, categories = [], clients = [], team, onSuccess }: CredentialFormProps) {
+  const { user, vaultKey: personalKey } = useAuth();
+  const vaultKey = team ? team.key : personalKey;
   const [type, setType] = useState<CredentialType>(credential?.type ?? 'password');
-  const [category, setCategory] = useState(credential?.category ?? '');
+  const [categoryId, setCategoryId] = useState(credential?.categoryId ?? '');
+  const [clientId, setClientId] = useState(credential?.clientId ?? '');
+  const [newCategory, setNewCategory] = useState('');
+  const [newClient, setNewClient] = useState('');
   const [fields, setFields] = useState<CredentialFields>({
     title: credential?.title ?? '',
     username: credential?.username ?? '',
@@ -86,10 +114,20 @@ export function CredentialForm({ credential, categories = [], onSuccess }: Crede
 
     setIsLoading(true);
     try {
+      // Resolve "+ New..." selections into real (encrypted) records first.
+      const resolve = async (table: TaxonomyTable, value: string, name: string, cache: NamedItem[]) => {
+        if (team || !personalKey) return null;
+        if (value !== NEW_OPTION) return value || null;
+        if (!name.trim()) throw new Error(`Enter a name for the new ${table === 'clients' ? 'client' : 'category'}.`);
+        return ensureNamed(table, user.id, personalKey, name, [...cache]);
+      };
       const payload = {
         ...(await encryptCredentialFields({ ...fields, title: fields.title.trim() }, vaultKey)),
         credential_type: type,
-        category: category.trim() || null,
+        category_id: await resolve('categories', categoryId, newCategory, categories),
+        client_id: await resolve('clients', clientId, newClient, clients),
+        // Legacy plaintext column; never written any more.
+        category: null,
         updated_at: new Date().toISOString(),
       };
 
@@ -100,7 +138,7 @@ export function CredentialForm({ credential, categories = [], onSuccess }: Crede
       } else {
         const { data, error: insertError } = await supabase
           .from('credentials')
-          .insert({ ...payload, owner_id: user.id })
+          .insert({ ...payload, owner_id: user.id, vault_id: team?.id ?? null })
           .select('id')
           .single();
         if (insertError) throw insertError;
@@ -127,14 +165,14 @@ export function CredentialForm({ credential, categories = [], onSuccess }: Crede
             {CREDENTIAL_TYPES.map((t) => <option key={t.value} value={t.value} className="bg-[#111]">{t.label}</option>)}
           </select>
         </div>
-        <div>
-          <label htmlFor="cf-category" className={labelClass}>Category</label>
-          <input id="cf-category" list="cf-categories" value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass} placeholder="e.g. Work, Social" maxLength={80} />
-          <datalist id="cf-categories">
-            {categories.map((c) => <option key={c} value={c} />)}
-          </datalist>
-        </div>
+        {!team && (
+          <TaxonomySelect id="cf-category" label="Category" items={categories} value={categoryId} onChange={setCategoryId} newName={newCategory} onNewName={setNewCategory} />
+        )}
       </div>
+
+      {!team && (
+        <TaxonomySelect id="cf-client" label="Client" items={clients} value={clientId} onChange={setClientId} newName={newClient} onNewName={setNewClient} />
+      )}
 
       <div>
         <label htmlFor="cf-title" className={labelClass}>Title</label>

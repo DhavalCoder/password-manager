@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test": "vitest run",
     "test:security": "node scripts/verify-security-contract.mjs",
+    "test:db": "node scripts/test-migrations.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },
@@ -42,6 +43,7 @@
     "zxcvbn": "^4.4.2"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.7",
     "@playwright/test": "^1.63.0",
     "@types/node": "^24.13.4",
     "@types/react": "^19.2.18",

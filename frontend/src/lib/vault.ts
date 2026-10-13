@@ -4,6 +4,7 @@
 
 import type { User } from '@supabase/supabase-js';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
+import { migrateLegacyTaxonomy } from './taxonomy';
 import { supabase } from './supabase';
 import {
   decryptDataV1,
@@ -54,8 +55,10 @@ export interface Credential {
   notes: string;
   totpSecret: string;
   type: CredentialType;
-  category: string;
-  folderId: string | null;
+  categoryId: string | null;
+  clientId: string | null;
+  /** Set for team-vault items (encrypted with the team key, not the personal one). */
+  vaultId: string | null;
   isFavorite: boolean;
   deletedAt: string | null;
   createdAt: string;
@@ -146,6 +149,9 @@ export async function unlockVault(user: User, password: string): Promise<VaultSe
   // password. Re-encrypt them now, while we still hold the password, so no
   // other part of the app ever needs it.
   await migrateLegacyCredentials(user.id, password, vaultKey);
+  // Plaintext category/folder names from before Phase 2 become encrypted
+  // categories/clients. Never blocks unlocking.
+  await migrateLegacyTaxonomy(user.id, vaultKey).catch((err) => console.error('Category migration skipped', err));
 
   return { vaultKey, privateKey };
 }
@@ -249,8 +255,9 @@ export async function decryptCredential(row: CredentialRow, vaultKey: CryptoKey)
     notes: '',
     totpSecret: '',
     type: normalizeType(row.credential_type),
-    category: row.category || '',
-    folderId: row.folder_id ?? null,
+    categoryId: row.category_id ?? null,
+    clientId: row.client_id ?? null,
+    vaultId: row.vault_id ?? null,
     isFavorite: !!row.is_favorite,
     deletedAt: row.deleted_at ?? null,
     createdAt: row.created_at,
@@ -298,7 +305,8 @@ export async function loadCredentials(
   let rows: CredentialRow[];
   let fromCache = false;
   try {
-    const { data, error } = await supabase.from('credentials').select('*').eq('owner_id', userId);
+    // Personal vault only: team-vault items are encrypted with the team key.
+    const { data, error } = await supabase.from('credentials').select('*').eq('owner_id', userId).is('vault_id', null);
     if (error) throw error;
     rows = data || [];
     await idbSet(cacheKey, rows).catch(() => undefined);
@@ -312,7 +320,7 @@ export async function loadCredentials(
 }
 
 /** The JSON payload format used for one-off shares (must stay stable for recipients). */
-export const toSharePayload = (c: Credential) => ({
+export const toSharePayload = (c: CredentialFields) => ({
   title: c.title,
   username: c.username,
   password: c.password,

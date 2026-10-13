@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { decryptWithPrivateKey, decryptItemDataV2 } from '../lib/crypto';
 import { Credential, CredentialType, encryptCredentialFields } from '../lib/vault';
 import { CredentialCard } from '../components/vault/CredentialCard';
+import { ensureNamed, loadNamed } from '../lib/taxonomy';
 
 interface Share {
   id: string;
@@ -27,7 +28,7 @@ function fromSharePayload(id: string, createdAt: string, data: Record<string, un
     title: str('title') || 'Shared item',
     username: str('username'), password, apiKey, secretKey,
     phone: str('phone'), url: str('url'), notes: str('notes'), totpSecret: str('totp_secret'),
-    category: '', folderId: null, isFavorite: false, deletedAt: null, updatedAt: null,
+    categoryId: null, clientId: null, vaultId: null, isFavorite: false, deletedAt: null, updatedAt: null,
   };
 }
 
@@ -75,13 +76,21 @@ export default function Inbox() {
   const saveToVault = async (share: Share) => {
     if (!user || !vaultKey) return;
     const c = share.credential;
-    const { error } = await supabase.from('credentials').insert({
-      ...(await encryptCredentialFields(c, vaultKey)),
-      owner_id: user.id,
-      credential_type: c.type,
-      category: 'Shared with me',
-    });
-    if (error) return toast.error(error.message);
+    try {
+      // File it under an (encrypted) "Shared with me" category when available.
+      const categoryId = await loadNamed('categories', user.id, vaultKey)
+        .then((cats) => ensureNamed('categories', user.id, vaultKey, 'Shared with me', cats))
+        .catch(() => null);
+      const { error } = await supabase.from('credentials').insert({
+        ...(await encryptCredentialFields(c, vaultKey)),
+        owner_id: user.id,
+        credential_type: c.type,
+        category_id: categoryId,
+      });
+      if (error) throw error;
+    } catch (err) {
+      return toast.error((err as Error).message);
+    }
     logActivity('Saved Shared Item', 'credential');
     toast.success(`Saved "${c.title}" to your vault`);
   };

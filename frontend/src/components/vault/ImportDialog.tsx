@@ -74,7 +74,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
       if (result.failed) {
         toast.error(`Imported ${result.imported} items; ${result.failed} failed. Check your connection and import the file again.`, { duration: 8000 });
       } else {
-        toast.success(`Imported ${result.imported} items into the "${result.folder}" folder.`);
+        toast.success(`Imported ${result.imported} items into ${result.categories} categor${result.categories === 1 ? 'y' : 'ies'}${result.clients ? ` and ${result.clients} client${result.clients === 1 ? '' : 's'}` : ''}.`);
       }
       onImported();
     } catch (err) {

@@ -23,6 +23,10 @@ const vaultsPage = await readFile(
   path.join(frontendDir, 'src', 'pages', 'Vaults.tsx'),
   'utf8',
 );
+const teamsLib = await readFile(
+  path.join(frontendDir, 'src', 'lib', 'teams.ts'),
+  'utf8',
+);
 const shareForm = await readFile(
   path.join(frontendDir, 'src', 'components', 'ShareCredentialForm.tsx'),
   'utf8',
@@ -90,19 +94,41 @@ assert.doesNotMatch(
   'Users must not be able to insert themselves as owner of an existing vault.',
 );
 assert.match(
-  vaultsPage,
+  teamsLib,
   /supabase\.rpc\('create_shared_vault'/,
   'The frontend must use atomic shared-vault creation.',
 );
-assert.doesNotMatch(
-  vaultsPage,
-  /from\('shared_vaults'\)\.insert/,
-  'The frontend must not directly create shared-vault rows.',
-);
+for (const [name, source] of [['Vaults page', vaultsPage], ['teams lib', teamsLib]]) {
+  assert.doesNotMatch(
+    source,
+    /from\('shared_vaults'\)\.insert/,
+    `${name} must not directly create shared-vault rows.`,
+  );
+}
 assert.doesNotMatch(
   vaultsPage,
   /from\('vault_members'\)\.delete/,
-  'Member removal must stay disabled until content re-encryption and key rotation are atomic.',
+  'Member removal must go through lib/teams.ts so key rotation always follows.',
+);
+assert.match(
+  migrations,
+  /CREATE OR REPLACE FUNCTION public\.rotate_vault_key/i,
+  'Team key rotation must be an atomic database function.',
+);
+assert.match(
+  migrations,
+  /AFTER DELETE ON public\.vault_members[\s\S]*flag_vault_key_rotation/i,
+  'Any member departure must flag the team for key rotation.',
+);
+assert.match(
+  teamsLib,
+  /export async function removeMemberAndRotate[\s\S]*?rotateTeamKey\(/,
+  'Removing a member must rotate the team key.',
+);
+assert.match(
+  teamsLib,
+  /supabase\.rpc\('rotate_vault_key'/,
+  'Key rotation must use the atomic database function.',
 );
 assert.match(
   migrations,
