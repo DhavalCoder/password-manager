@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Activity, Briefcase, Folder, Inbox, KeyRound, Lock, LogOut, Menu, Settings, Shield, ShieldCheck, UserPlus, Users, X,
+  Activity, Briefcase, Building2, Folder, Inbox, KeyRound, Lock, LogOut, Menu, Settings, Shield, ShieldCheck, UserPlus, Users, X,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -27,6 +27,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   ] },
   { label: 'Account', items: [
     { path: '/settings', label: 'Settings', icon: Settings },
+    { path: '/admin', label: 'Admin console', icon: Building2 },
   ] },
 ];
 

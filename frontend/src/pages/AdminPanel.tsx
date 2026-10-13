@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Building2, LogOut, ScrollText, Shield, ShieldCheck, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -34,7 +35,7 @@ function AdminFrame({ children }: { children: React.ReactNode }) {
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-trust/25 to-transparent" />
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-900/85 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <a href="/" className="flex items-center gap-2 text-sm text-slate-300 no-underline hover:text-white"><ArrowLeft size={16} aria-hidden="true" /> Back to vault</a>
+          <Link to="/" className="group flex items-center gap-2 text-sm text-slate-300 no-underline hover:text-white"><ArrowLeft size={16} aria-hidden="true" data-anim="nudge" /> Back to vault</Link>
           <span className="flex items-center gap-2 text-sm font-semibold text-white"><Shield size={16} className="text-secure-300" aria-hidden="true" /> Admin console</span>
           <Button size="sm" variant="ghost" icon={LogOut} onClick={() => logout()}>Sign out</Button>
         </div>
@@ -162,13 +163,13 @@ function AdminConsole({ userId }: { userId: string }) {
 
   return (
     <>
-      <PageHeader eyebrow="Organization security" title="Admin console" description="Manage superadmins. Sensitive actions require an authenticator code and happen in your browser." />
+      <PageHeader eyebrow="Organization security" title="Admin console" icon={Building2} description="Manage superadmins. Sensitive actions require an authenticator code and happen in your browser." />
 
       <div className="mb-6 flex gap-1 overflow-x-auto border-b border-white/[0.08]" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={`-mb-px flex h-11 items-center gap-2 whitespace-nowrap border-b-2 px-4 text-sm font-medium transition-colors cursor-pointer ${tab === t.id ? 'border-secure-400 text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>
-            <t.icon size={16} aria-hidden="true" /> {t.label}
+            className={`group -mb-px flex h-11 items-center gap-2 whitespace-nowrap border-b-2 px-4 text-sm font-medium transition-colors cursor-pointer ${tab === t.id ? 'border-secure-400 text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>
+            <t.icon size={16} aria-hidden="true" data-anim="pop" /> {t.label}
           </button>
         ))}
       </div>
