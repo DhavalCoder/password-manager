@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../../lib/supabase';
+import { clearUnverifiedTotp } from '../../lib/org';
 import { Modal } from '../Modal';
 import { Button, Field, Notice, Spinner, TextInput } from '../ui';
+
+// Enrollment attempts run one at a time (React may mount the dialog twice in
+// development), so one attempt's cleanup can never remove another's factor.
+let queue: Promise<unknown> = Promise.resolve();
 
 /** Enroll an authenticator app (TOTP) for step-up verification. */
 export function TotpSetupDialog({ onClose, onEnabled }: { onClose: () => void; onEnabled: () => void }) {
@@ -15,14 +20,33 @@ export function TotpSetupDialog({ onClose, onEnabled }: { onClose: () => void; o
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // The factor this dialog enrolled, until it's verified: removed again if the
+  // dialog closes early so no half-finished enrollment is left on the account.
+  const pending = useRef<string | null>(null);
+
   useEffect(() => {
-    supabase.auth.mfa.enroll({ factorType: 'totp' }).then(({ data, error: enrollError }) => {
-      if (enrollError) { setError(enrollError.message); setStep('scan'); return; }
-      setFactorId(data.id);
-      setUri(data.totp.uri);
-      setSecret(data.totp.secret);
-      setStep('scan');
+    let cancelled = false;
+    queue = queue.then(async () => {
+      if (cancelled) return;
+      try {
+        await clearUnverifiedTotp();
+        const { data, error: enrollError } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `VaultGuru ${crypto.randomUUID().slice(0, 8)}` });
+        if (enrollError) throw enrollError;
+        if (cancelled) { await supabase.auth.mfa.unenroll({ factorId: data.id }); return; }
+        pending.current = data.id;
+        setFactorId(data.id);
+        setUri(data.totp.uri);
+        setSecret(data.totp.secret);
+      } catch (err) {
+        if (!cancelled) setError((err as Error).message || 'Could not start authenticator setup.');
+      } finally {
+        if (!cancelled) setStep('scan');
+      }
     });
+    return () => {
+      cancelled = true;
+      if (pending.current) supabase.auth.mfa.unenroll({ factorId: pending.current });
+    };
   }, []);
 
   const verify = async () => {
@@ -33,6 +57,7 @@ export function TotpSetupDialog({ onClose, onEnabled }: { onClose: () => void; o
       if (challenge.error) throw challenge.error;
       const result = await supabase.auth.mfa.verify({ factorId, challengeId: challenge.data.id, code });
       if (result.error) throw result.error;
+      pending.current = null;
       setStep('done');
       onEnabled();
     } catch (err) {

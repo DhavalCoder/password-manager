@@ -93,6 +93,25 @@ export async function createOrganization(userId: string, name: string) {
   if (rpcError) throw rpcError;
 }
 
+/** True when the caller has a verified authenticator (TOTP) factor. */
+export async function hasVerifiedTotp() {
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error) throw error;
+  return (data?.totp.length ?? 0) > 0;
+}
+
+/**
+ * Removes half-finished authenticator enrollments (never verified, so they
+ * never protected anything). Left behind, they can block a fresh enrollment.
+ */
+export async function clearUnverifiedTotp() {
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error) throw error;
+  for (const f of data?.all ?? []) {
+    if (f.factor_type === 'totp' && f.status === 'unverified') await supabase.auth.mfa.unenroll({ factorId: f.id });
+  }
+}
+
 /** Verifies a TOTP code for the caller's first verified factor (step-up to AAL2). */
 export async function verifyTotpStepUp(code: string) {
   const { data: factors, error } = await supabase.auth.mfa.listFactors();
@@ -116,6 +135,21 @@ export async function promoteToSuperadmin(membership: Membership, privateKey: Cr
     p_wrapped_org_key: wrapped,
   });
   if (error) throw error;
+}
+
+// PGRST202: the database function doesn't exist yet (migration not applied).
+const needsMigration = (error: { code?: string }) =>
+  error.code === 'PGRST202' ? new Error('Member management needs the latest database update (migration 20261013000003).') : error;
+
+/** Adds an existing VaultGuru user to the organization (superadmin + AAL2, enforced by the database). */
+export async function addOrgMember(orgId: string, email: string, role: 'admin' | 'user') {
+  const { error } = await supabase.rpc('add_org_member', { p_org_id: orgId, p_email: email.trim(), p_role: role });
+  if (error) throw needsMigration(error);
+}
+
+export async function removeOrgMember(orgId: string, userId: string) {
+  const { error } = await supabase.rpc('remove_org_member', { p_org_id: orgId, p_user_id: userId });
+  if (error) throw needsMigration(error);
 }
 
 export async function demoteSuperadmin(orgId: string, targetId: string) {

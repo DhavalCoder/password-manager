@@ -1,19 +1,28 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Building2, LogOut, ScrollText, Shield, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, Building2, LogOut, ScrollText, Shield, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import {
-  AuditEntry, Membership, OrgMember, createOrganization, demoteSuperadmin, loadAuditLog, loadMembers, loadMembership,
+  AuditEntry, Membership, OrgMember, addOrgMember, createOrganization, demoteSuperadmin, hasVerifiedTotp, removeOrgMember, loadAuditLog, loadMembers, loadMembership,
 } from '../lib/org';
 import { AuthShell, GoogleButton } from '../components/AuthShell';
 import { VaultGate } from '../components/VaultGate';
 import { PromoteDialog } from '../components/admin/PromoteDialog';
 import { TotpSetupDialog } from '../components/admin/TotpSetupDialog';
-import { Badge, Button, Card, EmptyState, Field, Notice, PageHeader, PasswordInput, Spinner, TextInput } from '../components/ui';
+import { StepUpDialog } from '../components/admin/StepUpDialog';
+import { Badge, Button, Card, EmptyState, Field, IconButton, Notice, PageHeader, PasswordInput, Select, Spinner, TextInput } from '../components/ui';
 
 type Tab = 'members' | 'mfa' | 'audit';
+
+const AUDIT_LABELS: Record<string, string> = {
+  'organization.created': 'Organization created',
+  'superadmin.promoted': 'Promoted to superadmin',
+  'superadmin.demoted': 'Superadmin demoted',
+  'member.added': 'Member added',
+  'member.removed': 'Member removed',
+};
 
 /** Organization security console for superadmins. */
 export default function AdminPanel() {
@@ -85,11 +94,16 @@ function AdminConsole({ userId }: { userId: string }) {
   const [members, setMembers] = useState<OrgMember[]>([]);
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
   const [aal2, setAal2] = useState(false);
+  const [hasTotp, setHasTotp] = useState(false);
+  const [stepUp, setStepUp] = useState<{ reason: string; then: () => void } | null>(null);
   const [tab, setTab] = useState<Tab>('members');
   const [promoting, setPromoting] = useState<OrgMember | null>(null);
   const [settingUpMfa, setSettingUpMfa] = useState(false);
   const [orgName, setOrgName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [newRole, setNewRole] = useState<'admin' | 'user'>('user');
+  const [adding, setAdding] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -98,6 +112,7 @@ function AdminConsole({ userId }: { userId: string }) {
       if (m) setMembers(await loadMembers(m.orgId));
       const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       setAal2(data?.currentLevel === 'aal2');
+      setHasTotp(await hasVerifiedTotp());
     } catch (err) {
       toast.error((err as Error).message || 'Failed to load organization');
       setMembership(null);
@@ -127,8 +142,53 @@ function AdminConsole({ userId }: { userId: string }) {
     }
   };
 
+  /** Runs `action` now if this session is AAL2, otherwise after an authenticator code. */
+  const withStepUp = (reason: string, action: () => void) => {
+    if (aal2) return action();
+    if (!hasTotp) { setTab('mfa'); toast.error('Set up your authenticator app first.'); return; }
+    setStepUp({ reason, then: action });
+  };
+
+  const addMember = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!membership) return;
+    const email = newEmail.trim();
+    withStepUp(`Add ${email} to the organization`, async () => {
+      setAdding(true);
+      try {
+        await addOrgMember(membership.orgId, email, newRole);
+        toast.success(`${email} added`);
+        setNewEmail('');
+        refresh();
+      } catch (err) {
+        toast.error((err as Error).message || 'Could not add member');
+      } finally {
+        setAdding(false);
+      }
+    });
+  };
+
+  const removeMember = (member: OrgMember) => {
+    if (!membership || !confirm(`Remove ${member.email} from the organization?`)) return;
+    withStepUp(`Remove ${member.email}`, async () => {
+      try {
+        await removeOrgMember(membership.orgId, member.id);
+        toast.success(`${member.email} removed`);
+        refresh();
+      } catch (err) {
+        toast.error((err as Error).message || 'Could not remove member');
+      }
+    });
+  };
+
   const demote = async (member: OrgMember) => {
     if (!membership || !confirm(`Demote ${member.email}? They lose superadmin rights, but may already hold the organization key.`)) return;
+    // The database only accepts demotions from a session verified with an authenticator code.
+    withStepUp(`Demote ${member.email}`, () => demoteNow(member));
+  };
+
+  const demoteNow = async (member: OrgMember) => {
+    if (!membership) return;
     try {
       await demoteSuperadmin(membership.orgId, member.id);
       toast.success(`${member.email} demoted`);
@@ -165,7 +225,7 @@ function AdminConsole({ userId }: { userId: string }) {
     <>
       <PageHeader eyebrow="Organization security" title="Admin console" icon={Building2} description="Manage superadmins. Sensitive actions require an authenticator code and happen in your browser." />
 
-      <div className="mb-6 flex gap-1 overflow-x-auto border-b border-white/[0.08]" role="tablist">
+      <div className="hide-scrollbar mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-white/[0.08]" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
             className={`group -mb-px flex h-11 items-center gap-2 whitespace-nowrap border-b-2 px-4 text-sm font-medium transition-colors cursor-pointer ${tab === t.id ? 'border-secure-400 text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>
@@ -173,6 +233,26 @@ function AdminConsole({ userId }: { userId: string }) {
           </button>
         ))}
       </div>
+
+      {tab === 'members' && isSuper && (
+        <Card className="mb-4 p-5">
+          <form onSubmit={addMember} className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[1fr_auto_auto]">
+            <Field label="Add a member by email">
+              {(p) => <TextInput {...p} type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="colleague@company.com" />}
+            </Field>
+            <Field label="Role">
+              {(p) => (
+                <Select {...p} value={newRole} onChange={(e) => setNewRole(e.target.value as 'admin' | 'user')} className="sm:w-36">
+                  <option value="user" className="bg-ink-800">User</option>
+                  <option value="admin" className="bg-ink-800">Admin</option>
+                </Select>
+              )}
+            </Field>
+            <Button type="submit" variant="primary" icon={UserPlus} loading={adding} disabled={!newEmail.trim()}>Add</Button>
+          </form>
+          <p className="m-0 mt-2 text-xs text-slate-400">They need a VaultGuru account. No account yet? Use Invite people first, then add them here.</p>
+        </Card>
+      )}
 
       {tab === 'members' && (
         <Card className="overflow-hidden">
@@ -192,6 +272,9 @@ function AdminConsole({ userId }: { userId: string }) {
                   {isSuper && m.role === 'superadmin' && m.id !== userId && (
                     <Button size="sm" variant="ghost" className="!text-red-300 hover:!bg-red-500/10" onClick={() => demote(m)}>Demote</Button>
                   )}
+                  {isSuper && m.role !== 'superadmin' && m.id !== userId && (
+                    <IconButton icon={Trash2} label={`Remove ${m.email}`} tone="danger" onClick={() => removeMember(m)} />
+                  )}
                 </div>
               </li>
             ))}
@@ -203,10 +286,17 @@ function AdminConsole({ userId }: { userId: string }) {
         <Card className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="m-0 text-lg font-semibold text-white">Authenticator app</h2>
-            <p className="m-0 mt-1 max-w-lg text-sm text-slate-400">Required before promoting administrators. Codes are verified by Supabase Auth.</p>
-            <div className="mt-3">{aal2 ? <Badge tone="green" icon={ShieldCheck}>Verified this session</Badge> : <Badge tone="amber">Not verified this session</Badge>}</div>
+            <p className="m-0 mt-1 max-w-lg text-sm text-slate-400">Required before adding, removing, promoting or demoting people. Codes are verified by Supabase Auth.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {hasTotp ? <Badge tone="green" icon={ShieldCheck}>Set up</Badge> : <Badge tone="amber">Not set up</Badge>}
+              {hasTotp && (aal2 ? <Badge tone="green">Verified this session</Badge> : <Badge>Not verified this session</Badge>)}
+            </div>
           </div>
-          <Button variant="primary" icon={ShieldCheck} onClick={() => setSettingUpMfa(true)} disabled={aal2}>{aal2 ? 'Enabled' : 'Set up authenticator'}</Button>
+          {!hasTotp ? (
+            <Button variant="primary" icon={ShieldCheck} onClick={() => setSettingUpMfa(true)} className="shrink-0 whitespace-nowrap">Set up authenticator</Button>
+          ) : !aal2 ? (
+            <Button variant="primary" icon={ShieldCheck} className="shrink-0 whitespace-nowrap" onClick={() => setStepUp({ reason: 'Verify this session for admin actions', then: () => undefined })}>Enter code</Button>
+          ) : null}
         </Card>
       )}
 
@@ -218,10 +308,13 @@ function AdminConsole({ userId }: { userId: string }) {
               {audit.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
                   <div>
-                    <p className="m-0 font-mono text-sm text-secure-300">{a.action}</p>
+                    <p className="m-0 text-sm font-medium text-white">{AUDIT_LABELS[a.action] ?? a.action}</p>
                     <p className="m-0 mt-0.5 text-xs text-slate-400">{new Date(a.createdAt).toLocaleString()}</p>
                   </div>
-                  <p className="m-0 text-right text-xs text-slate-400">By {emailOf(a.actorId)}<br />Target {emailOf(a.targetId)}</p>
+                  <p className="m-0 text-right text-xs text-slate-400">
+                    By {emailOf(a.actorId)}
+                    {a.targetId && a.targetId !== a.actorId && <><br />For {emailOf(a.targetId)}</>}
+                  </p>
                 </li>
               ))}
             </ul>
@@ -233,7 +326,11 @@ function AdminConsole({ userId }: { userId: string }) {
         <PromoteDialog membership={membership} target={promoting} needsCode={!aal2}
           onClose={() => setPromoting(null)} onDone={() => { setAal2(true); refresh(); }} />
       )}
-      {settingUpMfa && <TotpSetupDialog onClose={() => setSettingUpMfa(false)} onEnabled={() => setAal2(true)} />}
+      {settingUpMfa && <TotpSetupDialog onClose={() => setSettingUpMfa(false)} onEnabled={() => { setAal2(true); setHasTotp(true); }} />}
+      {stepUp && (
+        <StepUpDialog reason={stepUp.reason} onClose={() => setStepUp(null)}
+          onVerified={() => { const next = stepUp.then; setStepUp(null); setAal2(true); next(); }} />
+      )}
     </>
   );
 }

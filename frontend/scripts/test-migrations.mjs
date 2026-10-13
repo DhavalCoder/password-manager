@@ -16,7 +16,8 @@ await db.exec(`
   CREATE TABLE auth.users (id UUID PRIMARY KEY, email TEXT, raw_user_meta_data JSONB DEFAULT '{}'::jsonb);
   CREATE FUNCTION auth.uid() RETURNS UUID LANGUAGE sql STABLE AS
     $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  CREATE FUNCTION auth.jwt() RETURNS JSONB LANGUAGE sql STABLE AS $$ SELECT '{}'::jsonb $$;
+  CREATE FUNCTION auth.jwt() RETURNS JSONB LANGUAGE sql STABLE AS
+    $$ SELECT jsonb_strip_nulls(jsonb_build_object('aal', NULLIF(current_setting('request.jwt.claim.aal', true), ''))) $$;
   CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
 `);
 
@@ -50,8 +51,8 @@ for (const [id, email] of [[A, 'a@x.test'], [B, 'b@x.test'], [C, 'c@x.test']]) {
 }
 
 /** Runs SQL as an authenticated user, with RLS enforced. */
-async function as(user, sql, params = []) {
-  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '${user}', false); SET ROLE authenticated;`);
+async function as(user, sql, params = [], aal = 'aal1') {
+  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub', '${user}', false); SELECT set_config('request.jwt.claim.aal', '${aal}', false); SET ROLE authenticated;`);
   try {
     return await db.query(sql, params);
   } finally {
@@ -155,5 +156,28 @@ assert.equal((await as(A, `SELECT key_rotation_needed FROM shared_vaults WHERE i
 ok('a member leaving flags the team for key rotation');
 assert.equal((await as(A, `DELETE FROM shared_vaults WHERE id = $1 RETURNING id`, [vault])).rows.length, 1); ok('owner can delete team');
 assert.equal((await as(A, `SELECT 1 FROM credentials WHERE id = $1`, [vcred])).rows.length, 0); ok('deleting a team deletes its items');
+
+console.log('Organization members');
+const org = (await db.query(`INSERT INTO organizations (name, public_key) VALUES ('Org', 'pk') RETURNING id`)).rows[0].id;
+await db.query(`INSERT INTO org_members (org_id, user_id, role, wrapped_org_key) VALUES ($1, $2, 'superadmin', 'w')`, [org, A]);
+const add = (who, email, role = 'user', aal = 'aal2') => as(who, `SELECT public.add_org_member($1, $2, $3)`, [org, email, role], aal);
+await rejects(add(A, 'b@x.test', 'user', 'aal1'), 'adding needs an authenticator-verified session');
+await rejects(add(A, 'nobody@x.test'), 'unknown email is refused');
+await rejects(add(A, 'b@x.test', 'superadmin'), 'cannot add straight in as superadmin');
+await add(A, ' B@X.test ');
+assert.equal((await as(A, `SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2`, [org, B])).rows[0].role, 'user');
+ok('superadmin adds a member by email (case/space-insensitive)');
+await rejects(add(A, 'b@x.test'), 'adding twice is refused');
+await rejects(add(B, 'c@x.test'), 'a plain member cannot add people');
+await rejects(as(A, `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'user')`, [org, C]), 'direct inserts into org_members stay blocked');
+assert.equal((await as(A, `SELECT action FROM organization_audit_logs WHERE org_id = $1 AND action = 'member.added'`, [org])).rows.length, 1);
+ok('adding is written to the audit log');
+const remove = (who, target, aal = 'aal2') => as(who, `SELECT public.remove_org_member($1, $2)`, [org, target], aal);
+await rejects(remove(A, B, 'aal1'), 'removing needs an authenticator-verified session');
+await rejects(remove(B, A), 'a plain member cannot remove people');
+await rejects(remove(A, A), 'cannot remove yourself');
+await remove(A, B);
+assert.equal((await db.query(`SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2`, [org, B])).rows.length, 0);
+ok('superadmin removes a member');
 
 console.log('\nAll database checks passed.');
