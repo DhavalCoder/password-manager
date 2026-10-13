@@ -1,0 +1,99 @@
+/* Landing page motion. Everything here is progressive enhancement: without
+   support (or with reduced motion) content is simply visible, never hidden. */
+
+html:has(.vg-landing) {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.vg-landing) { scroll-behavior: auto; }
+}
+
+/* Faint blueprint grid behind the hero. */
+.vg-grid {
+  background-image:
+    linear-gradient(to right, rgb(148 163 184 / 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(148 163 184 / 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Hero supporting elements settle in once on load (headline is static for fast LCP). */
+  @keyframes vg-rise {
+    from { opacity: 0; translate: 0 14px; }
+  }
+  .vg-rise {
+    animation: vg-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--d, 0) * 90ms + 120ms);
+  }
+
+  /* Scroll-driven reveals (Chrome/Edge/Safari 26+). Firefox: content just shows. */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes vg-reveal {
+      from { opacity: 0; translate: 0 28px; }
+    }
+    .vg-reveal {
+      animation: vg-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 5% entry 55%;
+    }
+    .vg-stagger > * {
+      animation: vg-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry calc(5% + var(--i, 0) * 6%) entry calc(55% + var(--i, 0) * 6%);
+    }
+
+    /* Import mapping lines draw themselves as the section scrolls in. */
+    @keyframes vg-draw {
+      from { stroke-dashoffset: 1; }
+      to { stroke-dashoffset: 0; }
+    }
+    .vg-draw path {
+      stroke-dasharray: 1;
+      animation: vg-draw linear both;
+      animation-timeline: --vg-map;
+      animation-range: entry 20% cover 45%;
+    }
+    .vg-map { view-timeline: --vg-map; }
+
+    /* "What we can't see" values redact themselves on scroll. */
+    @keyframes vg-redact {
+      from { scale: 0 1; }
+      to { scale: 1 1; }
+    }
+    .vg-redact::after {
+      animation: vg-redact linear both;
+      animation-timeline: view();
+      animation-range: entry 40% cover 50%;
+    }
+  }
+}
+
+/* Redaction bar (final state is the default, so no-JS / no-support is correct). */
+.vg-redact {
+  position: relative;
+  color: transparent;
+}
+.vg-redact::after {
+  content: '';
+  position: absolute;
+  inset: 0.15em 0;
+  border-radius: 4px;
+  background: theme('colors.ink.600');
+  transform-origin: left center;
+}
+
+/* FAQ disclosure marker rotation. */
+.vg-faq summary::-webkit-details-marker { display: none; }
+.vg-faq summary .vg-chevron { transition: rotate 200ms ease; }
+.vg-faq details[open] summary .vg-chevron { rotate: 45deg; }
+
+/* Feature cards: 2px lift, 200ms (UI UX Pro Max: subtle hover for password managers). */
+.vg-card {
+  transition: translate 200ms ease, border-color 200ms ease, background-color 200ms ease;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .vg-card:hover { translate: 0 -2px; }
+}

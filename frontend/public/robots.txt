@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /inbox
+Disallow: /vaults
+Disallow: /categories
+Disallow: /clients
+Disallow: /users
+Disallow: /logs
+Disallow: /security
+Disallow: /settings
+Disallow: /admin
+
+Sitemap: https://valutguru.web.app/sitemap.xml

@@ -2,7 +2,6 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/Layout';
-import Landing from './pages/Landing';
 import Legal from './pages/Legal';
 import Login from './pages/Login';
 import SignUp from './pages/SignUp';
@@ -24,7 +23,7 @@ import { Toaster } from 'react-hot-toast';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated } = useAuth();
-  return isAuthenticated ? children : <Navigate to="/welcome" replace />;
+  return isAuthenticated ? children : <Navigate to="/login" replace />;
 };
 
 function App() {
@@ -41,7 +40,6 @@ function App() {
           }} 
         />
         <Routes>
-          <Route path="/welcome" element={<Landing />} />
           <Route path="/legal" element={<Legal />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<SignUp />} />

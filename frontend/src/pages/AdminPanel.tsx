@@ -340,9 +340,9 @@ export default function AdminPanel() {
           {/* Left Side — Security Brand Panel */}
           <div className="hidden md:flex flex-col justify-between w-1/2 h-[80vh] pr-12">
             <div>
-              <Link to="/welcome" className="text-xl font-bold tracking-widest text-[#F2EEE5] uppercase no-underline hover:text-[#7B61FF] transition-colors">
+              <a href="/" className="text-xl font-bold tracking-widest text-[#F2EEE5] uppercase no-underline hover:text-[#7B61FF] transition-colors">
                 VaultGuru
-              </Link>
+              </a>
             </div>
             
             <div>
@@ -379,9 +379,9 @@ export default function AdminPanel() {
             
             {/* Mobile Header */}
             <div className="md:hidden w-full max-w-[420px] mb-10 flex justify-between items-center">
-              <Link to="/welcome" className="text-lg font-bold tracking-widest text-[#F2EEE5] uppercase no-underline">
+              <a href="/" className="text-lg font-bold tracking-widest text-[#F2EEE5] uppercase no-underline">
                 VaultGuru
-              </Link>
+              </a>
               <span className="text-[10px] text-[#7B61FF] uppercase tracking-widest">Admin</span>
             </div>
 

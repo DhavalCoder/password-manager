@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import { ArrowLeft, Shield } from 'lucide-react';
 
 export default function Legal() {
@@ -8,13 +7,13 @@ export default function Legal() {
       
       {/* Navigation */}
       <nav className="flex items-center justify-between p-6 max-w-7xl mx-auto border-b border-white/10">
-        <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+        <a href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Shield className="text-indigo-500" size={24} />
           <span className="text-lg font-serif font-bold tracking-tight">VaultGuru<span className="text-indigo-500">.</span></span>
-        </Link>
-        <Link to="/" className="inline-flex items-center gap-2 text-white/40 hover:text-white transition-colors font-display uppercase tracking-widest text-[10px]">
+        </a>
+        <a href="/" className="inline-flex items-center gap-2 text-white/40 hover:text-white transition-colors font-display uppercase tracking-widest text-[10px]">
           <ArrowLeft size={12} /> Back to Home
-        </Link>
+        </a>
       </nav>
 
       <div className="max-w-3xl mx-auto px-6 py-16 space-y-16">

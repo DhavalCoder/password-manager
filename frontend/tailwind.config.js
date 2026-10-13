@@ -19,7 +19,38 @@ module.exports = {
       },
     },
     extend: {
+      fontFamily: {
+        // Self-hosted (no requests to Google): see src/index.css.
+        sans: ['"Plus Jakarta Sans Variable"', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        mono: ['"JetBrains Mono Variable"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
+      },
       colors: {
+        // VaultGuru brand (UI UX Pro Max "Password Manager" profile:
+        // trust blue + security green + dark neutral).
+        ink: {
+          950: '#060A13',
+          900: '#0B1120',
+          850: '#0F172A',
+          800: '#131C2F',
+          750: '#192134',
+          700: '#1E293B',
+          600: '#334155',
+        },
+        trust: {
+          DEFAULT: '#1E3A5F',
+          200: '#BFDBFE',
+          300: '#93C5FD',
+          400: '#60A5FA',
+          500: '#3B82F6',
+        },
+        secure: {
+          DEFAULT: '#059669',
+          200: '#A7F3D0',
+          300: '#6EE7B7',
+          400: '#34D399',
+          500: '#10B981',
+          950: '#03140E',
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

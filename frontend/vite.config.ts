@@ -28,6 +28,10 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    // Lets scripts/prerender.mjs find the landing chunk's CSS/JS.
+    manifest: true,
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

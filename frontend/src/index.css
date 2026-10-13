@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,600&family=Manrope:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500&display=swap');
+/* Self-hosted variable fonts: no third-party font requests (privacy + speed). */
+@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/jetbrains-mono';
 
 @tailwind base;
 @tailwind components;
@@ -6,95 +8,68 @@
 
 @layer base {
   :root {
-    --background: 0 0% 5%;
-    --foreground: 0 0% 98%;
-
-    --card: 0 0% 8%;
-    --card-foreground: 0 0% 98%;
-
-    --popover: 0 0% 8%;
-    --popover-foreground: 0 0% 98%;
-
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
-
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 98%;
-
-    --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 65%;
-
-    --accent: 0 0% 15%;
-    --accent-foreground: 0 0% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 0 0% 15%;
-    --input: 0 0% 15%;
-    --ring: 0 0% 83.9%;
-    
-    --radius: 0.5rem;
+    /* shadcn-style tokens, mapped onto the VaultGuru palette (HSL). */
+    --background: 222 47% 11%;        /* #0F172A ink-850 */
+    --foreground: 210 40% 98%;
+    --card: 222 33% 15%;              /* #192134 */
+    --card-foreground: 210 40% 98%;
+    --popover: 222 33% 15%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 158 64% 52%;           /* secure-400 */
+    --primary-foreground: 160 74% 5%;
+    --secondary: 215 25% 27%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 222 47% 12%;
+    --muted-foreground: 215 20% 65%;  /* #94A3B8 */
+    --accent: 213 52% 24%;            /* trust #1E3A5F */
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 217 33% 20%;
+    --input: 217 33% 20%;
+    --ring: 158 64% 52%;
+    --radius: 0.75rem;
+    color-scheme: dark;
   }
 
   * {
     @apply border-border;
   }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    @apply bg-background text-foreground;
-    font-family: 'Manrope', sans-serif;
+    @apply bg-ink-900 text-slate-100 font-sans antialiased;
   }
-  
-  h1, h2, h3, .font-serif {
-    font-family: 'Cormorant Garamond', serif;
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
   }
-  
-  .font-mono, .font-display {
-    font-family: 'Space Grotesk', sans-serif;
+
+  p, li, blockquote {
+    text-wrap: pretty;
+  }
+
+  /* Visible keyboard focus everywhere (never removed, only restyled). */
+  :focus-visible {
+    outline: 2px solid theme('colors.secure.400');
+    outline-offset: 2px;
+  }
+
+  /* Legacy class names still used in a few screens now share one type system. */
+  .font-serif, .font-display {
+    font-family: theme('fontFamily.sans');
   }
 }
 
-/* Custom Editorial Classes */
 @layer utilities {
-  .text-glow {
-    text-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
   }
-  .glass-panel {
-    background: rgba(20, 20, 20, 0.6);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }
-
-.aurora-bg {
-  background: radial-gradient(circle at 15% 50%, rgba(59, 130, 246, 0.5) 0%, transparent 50%),
-              radial-gradient(circle at 85% 30%, rgba(168, 85, 247, 0.5) 0%, transparent 50%),
-              radial-gradient(circle at 50% 80%, rgba(6, 182, 212, 0.5) 0%, transparent 50%),
-              radial-gradient(circle at 50% 20%, rgba(249, 115, 22, 0.4) 0%, transparent 50%);
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  filter: blur(60px);
-}
-.glass-panel {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 1rem;
-}
-.gradient-text {
-  background: linear-gradient(to right, #60a5fa, #c084fc, #f472b6);
-  -webkit-background-clip: text;
-  color: transparent;
-}
-
-.hide-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.hide-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
