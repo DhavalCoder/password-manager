@@ -1,73 +1,75 @@
 import { useState } from 'react';
-import { fetchApi } from '../lib/api';
+import { RefreshCw } from 'lucide-react';
+import {
+  DEFAULT_GENERATOR_OPTIONS,
+  GeneratorOptions,
+  MAX_LENGTH,
+  MIN_LENGTH,
+  generatePassword,
+} from '../lib/passwordGenerator';
 
 interface PasswordGeneratorProps {
   onGenerate: (password: string) => void;
 }
 
-export function PasswordGenerator({ onGenerate }: PasswordGeneratorProps) {
-  const [length, setLength] = useState(16);
-  const [options, setOptions] = useState({
-    uppercase: true,
-    lowercase: true,
-    numbers: true,
-    special_characters: true,
-  });
+const TOGGLES: { id: keyof Omit<GeneratorOptions, 'length'>; label: string }[] = [
+  { id: 'uppercase', label: 'A-Z' },
+  { id: 'lowercase', label: 'a-z' },
+  { id: 'numbers', label: '0-9' },
+  { id: 'symbols', label: '!@#' },
+  { id: 'avoidAmbiguous', label: 'No look-alikes' },
+];
 
-  const generate = async () => {
+/** Inline generator panel; calls onGenerate with each new password. */
+export function PasswordGenerator({ onGenerate }: PasswordGeneratorProps) {
+  const [options, setOptions] = useState<GeneratorOptions>(DEFAULT_GENERATOR_OPTIONS);
+  const [error, setError] = useState('');
+
+  const regenerate = (next: GeneratorOptions) => {
+    setOptions(next);
     try {
-      const data = await fetchApi('/generate-password', {
-        method: 'POST',
-        body: JSON.stringify({ length, ...options }),
-      });
-      onGenerate(data.password);
+      onGenerate(generatePassword(next));
+      setError('');
     } catch (err) {
-      console.error(err);
+      setError((err as Error).message);
     }
   };
 
-  const handleCheck = (name: string) => {
-    setOptions(prev => ({ ...prev, [name]: !prev[name as keyof typeof prev] }));
-  };
-
   return (
-    <div className="mt-8 pt-6 border-t border-white/10">
-      <span className="text-[10px] uppercase tracking-[0.2em] text-white/40 block mb-4 font-display">Algorithmic Generation</span>
-      
-      <div className="flex items-center gap-4 mb-6">
-        <div className="flex-1">
-          <input 
-            type="number" 
-            value={length} 
-            onChange={(e) => setLength(Number(e.target.value))} 
-            className="w-full bg-transparent border-b border-white/20 px-0 py-2 text-white text-sm focus:outline-none focus:border-white font-mono"
-            min={8} max={64}
-          />
-        </div>
-        <button type="button" onClick={generate} className="px-4 py-2 border border-white/20 hover:border-white text-[10px] uppercase tracking-widest transition-colors font-display">
-          Generate
+    <div className="mt-3 p-4 rounded-xl border border-white/10 bg-white/5 space-y-3">
+      <div className="flex items-center gap-3">
+        <label htmlFor="gen-length" className="text-xs text-white/60 shrink-0">Length {options.length}</label>
+        <input
+          id="gen-length"
+          type="range"
+          min={MIN_LENGTH}
+          max={64}
+          value={Math.min(options.length, MAX_LENGTH)}
+          onChange={(e) => regenerate({ ...options, length: Number(e.target.value) })}
+          className="flex-1 accent-indigo-500"
+        />
+        <button
+          type="button"
+          onClick={() => regenerate(options)}
+          className="flex items-center gap-1 text-xs text-indigo-300 hover:text-indigo-200 bg-transparent border-none cursor-pointer"
+        >
+          <RefreshCw size={12} /> New
         </button>
       </div>
-      
-      <div className="grid grid-cols-2 gap-4 font-display text-xs">
-        {[
-          { id: 'uppercase', label: 'A-Z' },
-          { id: 'lowercase', label: 'a-z' },
-          { id: 'numbers', label: '0-9' },
-          { id: 'special_characters', label: '!@#' },
-        ].map(opt => (
-          <label key={opt.id} className="flex items-center gap-2 cursor-pointer group">
-            <div className={`w-3 h-3 border transition-colors ${options[opt.id as keyof typeof options] ? 'bg-white border-white' : 'border-white/30 group-hover:border-white/60'}`} />
-            <input 
-              type="checkbox" 
-              className="hidden"
-              checked={options[opt.id as keyof typeof options]}
-              onChange={() => handleCheck(opt.id)}
+      <div className="flex flex-wrap gap-2">
+        {TOGGLES.map((t) => (
+          <label key={t.id} className="flex items-center gap-1.5 text-xs text-white/70 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={options[t.id]}
+              onChange={() => regenerate({ ...options, [t.id]: !options[t.id] })}
+              className="accent-indigo-500"
             />
-            <span className="text-white/60 group-hover:text-white transition-colors">{opt.label}</span>
+            {t.label}
           </label>
         ))}
       </div>
+      {error && <p className="text-red-400 text-xs">{error}</p>}
     </div>
   );
 }

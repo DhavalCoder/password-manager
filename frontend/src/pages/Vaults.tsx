@@ -21,7 +21,7 @@ export default function Vaults() {
       const { data, error } = await supabase.from('shared_vaults').select('*').order('created_at', { ascending: false });
       if (error) throw error;
       setVaults(data || []);
-    } catch (e: any) {
+    } catch {
       toast.error("Failed to load vaults");
     }
   };

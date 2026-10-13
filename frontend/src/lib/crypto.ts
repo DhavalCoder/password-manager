@@ -192,7 +192,7 @@ export async function decryptDataV1(encryptedBase64: string, masterKey: string):
       ciphertext
     );
     return new TextDecoder().decode(decrypted);
-  } catch (err) {
+  } catch {
     return "Decryption Failed - Wrong Key";
   }
 }

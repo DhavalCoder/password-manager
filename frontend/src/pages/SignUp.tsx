@@ -13,6 +13,7 @@ const generateParticles = (count: number) => {
     y: Math.random() * 100,
     duration: 10 + Math.random() * 20,
     delay: Math.random() * 5,
+    drift: Math.random() * 10 - 5,
     char: ["A7", "3F", "91", "C8", "B2", "E4"][Math.floor(Math.random() * 6)]
   }));
 };
@@ -106,7 +107,7 @@ export default function SignUp() {
                 className="absolute text-[#7B61FF]/30 font-mono text-[10px]"
                 initial={{ left: `${p.x}%`, top: `${p.y}%`, opacity: 0, scale: 0.5 }}
                 animate={{ 
-                  left: [`${p.x}%`, `${p.x + (Math.random() * 10 - 5)}%`], 
+                  left: [`${p.x}%`, `${p.x + p.drift}%`], 
                   top: [`${p.y}%`, `${p.y - 10}%`],
                   opacity: [0, 1, 0],
                   scale: [0.5, 1, 0.8]

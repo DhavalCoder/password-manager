@@ -2,9 +2,9 @@ name: VaultGuru CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "master" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "master" ]
 
 jobs:
   build:
@@ -17,10 +17,10 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     
-    - name: Use Node.js 20
+    - name: Use Node.js 22
       uses: actions/setup-node@v4
       with:
-        node-version: '20'
+        node-version: '22'
         cache: 'npm'
         cache-dependency-path: ./frontend/package-lock.json
 
@@ -29,7 +29,9 @@ jobs:
 
     - name: Type Check
       run: npm run typecheck
-      # Ensure there's a typecheck script in package.json (e.g. "tsc --noEmit")
+
+    - name: Unit Tests
+      run: npm test
 
     - name: Verify Security Contract
       run: npm run test:security

@@ -8,7 +8,6 @@ const steps = ['PLAINTEXT', 'ENCRYPTING', 'CIPHERTEXT', 'COMPLETE'];
 
 export function PasswordDisintegration() {
   const sectionRef = useRef<HTMLDivElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLHeadingElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [activeStep, setActiveStep] = useState(0);

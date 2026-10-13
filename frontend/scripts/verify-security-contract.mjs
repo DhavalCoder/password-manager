@@ -35,6 +35,22 @@ const credentialForm = await readFile(
   path.join(frontendDir, 'src', 'components', 'CredentialForm.tsx'),
   'utf8',
 );
+const vaultLib = await readFile(
+  path.join(frontendDir, 'src', 'lib', 'vault.ts'),
+  'utf8',
+);
+const importer = await readFile(
+  path.join(frontendDir, 'src', 'lib', 'importer.ts'),
+  'utf8',
+);
+const authContext = await readFile(
+  path.join(frontendDir, 'src', 'context', 'AuthContext.tsx'),
+  'utf8',
+);
+const aiMapFunction = await readFile(
+  path.join(projectDir, 'supabase', 'functions', 'ai-map-columns', 'index.ts'),
+  'utf8',
+);
 const settings = await readFile(
   path.join(frontendDir, 'src', 'pages', 'Settings.tsx'),
   'utf8',
@@ -114,14 +130,44 @@ for (const [name, source] of [
   );
 }
 assert.match(
-  credentialForm,
-  /encrypted_title:\s*encryptedTitle/,
+  vaultLib,
+  /title:\s*'encrypted_title'/,
   'Credential titles must be written to encrypted storage.',
 );
 assert.match(
-  credentialForm,
+  vaultLib,
   /title:\s*null/,
   'Credential writes must clear legacy plaintext title storage.',
+);
+for (const [name, source] of [
+  ['CredentialForm', credentialForm],
+  ['importer', importer],
+]) {
+  assert.match(
+    source,
+    /encryptCredentialFields\(/,
+    `${name} must encrypt credential fields through lib/vault before writing.`,
+  );
+  assert.doesNotMatch(
+    source,
+    /logActivity\([^)]*title/,
+    `${name} must not write plaintext titles into the audit log.`,
+  );
+}
+assert.doesNotMatch(
+  authContext,
+  /rawMasterPassword|sessionStorage|localStorage/,
+  'The master password must never be held in app state or browser storage.',
+);
+assert.match(
+  aiMapFunction,
+  /body\?\.headers/,
+  'The AI mapper must read only header names from the request.',
+);
+assert.doesNotMatch(
+  aiMapFunction,
+  /body\?\.(?:rows|values|data|records)/,
+  'The AI mapper must never receive credential values.',
 );
 assert.match(
   hardeningMigration,

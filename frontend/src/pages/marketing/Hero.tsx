@@ -2,6 +2,9 @@ import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 
+// Positions are fixed at module load so renders stay pure.
+const HERO_PARTICLES = Array.from({ length: 40 }, () => ({ top: Math.random() * 100, left: Math.random() * 100 }));
+
 export function Hero() {
   const containerRef = useRef<HTMLDivElement>(null);
   const invisibleRef = useRef<HTMLSpanElement>(null);
@@ -43,13 +46,13 @@ export function Hero() {
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[60vw] h-[60vw] bg-[#7B61FF]/5 rounded-full blur-[100px] pointer-events-none" />
       
       {/* DOM Particles */}
-      {Array.from({ length: 40 }).map((_, i) => (
+      {HERO_PARTICLES.map((pos, i) => (
         <div 
           key={i}
           className="hero-particle absolute w-[2px] h-[2px] bg-white rounded-full opacity-0"
           style={{
-            top: `${Math.random() * 100}%`,
-            left: `${Math.random() * 100}%`,
+            top: `${pos.top}%`,
+            left: `${pos.left}%`,
             boxShadow: '0 0 10px rgba(123, 97, 255, 0.5)'
           }}
         />

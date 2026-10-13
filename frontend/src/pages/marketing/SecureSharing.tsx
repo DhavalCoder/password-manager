@@ -59,6 +59,7 @@ export const SecureSharing = () => {
               <motion.circle 
                 r="2" 
                 fill="#7B61FF"
+                initial={{ cx: 24, cy: 48, opacity: 0 }}
                 animate={{
                   cx: [24, 24, 100],
                   cy: [48, 150, 150],
@@ -71,6 +72,7 @@ export const SecureSharing = () => {
               <motion.circle 
                 r="2" 
                 fill="#7B61FF"
+                initial={{ cx: 300, cy: 150, opacity: 0 }}
                 animate={{
                   cx: [300, 376, 376],
                   cy: [150, 150, 252],

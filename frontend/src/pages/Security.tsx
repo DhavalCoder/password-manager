@@ -1,139 +1,95 @@
-import React, { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { decryptItemDataV2, universalDecrypt } from '../lib/crypto';
+import { loadCredentials } from '../lib/vault';
 import zxcvbn from 'zxcvbn';
-import { ShieldAlert, ShieldCheck, AlertTriangle, Key, ExternalLink, ArrowLeft, RefreshCw } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { ShieldAlert, ShieldCheck, AlertTriangle, Key, RefreshCw } from 'lucide-react';
+
+interface Analysis {
+  id: string;
+  title: string;
+  pwnedCount: number;
+  strength: number;
+  isReused: boolean;
+}
+
+/** HIBP k-anonymity lookup: only the first 5 hex chars of the SHA-1 leave the browser. */
+async function sha1Hex(text: string) {
+  const hash = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
 
 export default function Security() {
-  const { vaultKey, rawMasterPassword } = useAuth();
-  const [analyzed, setAnalyzed] = useState<any[]>([]);
+  const { user, vaultKey } = useAuth();
+  const [analyzed, setAnalyzed] = useState<Analysis[]>([]);
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState(0);
+  const [breachCheckFailed, setBreachCheckFailed] = useState(false);
 
-  const checkPwned = async (password: string) => {
-    if (!password) return 0;
+  const loadAndAnalyze = useCallback(async () => {
+    if (!user || !vaultKey) return;
+    setLoading(true);
+    setProgress(0);
+    setBreachCheckFailed(false);
     try {
-      const buffer = new TextEncoder().encode(password);
-      const hashBuffer = await window.crypto.subtle.digest('SHA-1', buffer);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-      
-      const prefix = hashHex.slice(0, 5);
-      const suffix = hashHex.slice(5);
-      
-      const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`);
-      const text = await res.text();
-      
-      const lines = text.split('\n');
-      for (const line of lines) {
-        const [lineSuffix, count] = line.split(':');
-        if (lineSuffix === suffix) {
-          return parseInt(count.trim(), 10);
-        }
-      }
-      return 0;
-    } catch (e) {
-      console.error("HIBP Error", e);
-      return 0;
-    }
-  };
+      const { credentials } = await loadCredentials(user.id, vaultKey);
+      // Only items that actually have a password are scored.
+      const withPasswords = credentials.filter((c) => !c.deletedAt && !c.decryptError && c.password);
+      const reuseCounts = new Map<string, number>();
+      for (const c of withPasswords) reuseCounts.set(c.password, (reuseCounts.get(c.password) || 0) + 1);
 
-  const loadAndAnalyze = async () => {
-    try {
-      setLoading(true);
-      setProgress(0);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      const { data, error } = await supabase.from('credentials').select('*').eq('owner_id', user.id).is('deleted_at', null);
-      if (error) throw error;
-      
-      const results = [];
-      const passCounts = new Map<string, number>();
-
-      for (let i = 0; i < (data || []).length; i++) {
-        const c = data[i];
-        let plainPassword = '';
-        let plainTitle = 'Unknown';
-        
-        if (c.enc_version === 2 && vaultKey) {
-          if (c.encrypted_title) plainTitle = await decryptItemDataV2(c.encrypted_title, vaultKey);
-          if (c.encrypted_password) plainPassword = await decryptItemDataV2(c.encrypted_password, vaultKey);
-        } else if (vaultKey && rawMasterPassword) {
-          if (c.title) plainTitle = c.title; // fallback
-          if (c.password_hash) {
-            const pwdResult = await universalDecrypt(c.password_hash, vaultKey, rawMasterPassword);
-            plainPassword = pwdResult.plaintext;
+      // One HIBP request per unique hash prefix.
+      const hashes = new Map<string, string>();
+      for (const c of withPasswords) if (!hashes.has(c.password)) hashes.set(c.password, await sha1Hex(c.password));
+      const prefixes = [...new Set([...hashes.values()].map((h) => h.slice(0, 5)))];
+      const ranges = new Map<string, Map<string, number>>();
+      let failed = false;
+      for (let i = 0; i < prefixes.length; i++) {
+        try {
+          const res = await fetch(`https://api.pwnedpasswords.com/range/${prefixes[i]}`, { headers: { 'Add-Padding': 'true' } });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const counts = new Map<string, number>();
+          for (const line of (await res.text()).split('\n')) {
+            const [suffix, count] = line.trim().split(':');
+            if (suffix && count) counts.set(suffix, parseInt(count, 10));
           }
+          ranges.set(prefixes[i], counts);
+        } catch (err) {
+          console.error('Breach check failed', err);
+          failed = true;
         }
-        
-        if (plainPassword) {
-          passCounts.set(plainPassword, (passCounts.get(plainPassword) || 0) + 1);
-        }
-        
-        results.push({
+        setProgress(Math.round(((i + 1) / prefixes.length) * 100));
+      }
+      setBreachCheckFailed(failed);
+
+      setAnalyzed(withPasswords.map((c) => {
+        const hash = hashes.get(c.password)!;
+        return {
           id: c.id,
-          title: plainTitle,
-          password: plainPassword,
-          pwnedCount: 0,
-          strength: plainPassword ? zxcvbn(plainPassword).score : 0,
-          isReused: false
-        });
-        setProgress(Math.round(((i + 1) / (data || []).length) * 50)); // First 50% is decryption
-      }
-
-      // Check HIBP and Reused
-      for (let i = 0; i < results.length; i++) {
-        const r = results[i];
-        if (r.password) {
-          r.isReused = (passCounts.get(r.password) || 0) > 1;
-          r.pwnedCount = await checkPwned(r.password);
-        }
-        setProgress(50 + Math.round(((i + 1) / results.length) * 50));
-      }
-
-      setAnalyzed(results);
+          title: c.title,
+          pwnedCount: ranges.get(hash.slice(0, 5))?.get(hash.slice(5)) ?? 0,
+          strength: zxcvbn(c.password.slice(0, 100)).score,
+          isReused: (reuseCounts.get(c.password) || 0) > 1,
+        };
+      }));
     } catch (e) {
       console.error(e);
+      setBreachCheckFailed(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, [user, vaultKey]);
 
-  useEffect(() => {
-    if (vaultKey) loadAndAnalyze();
-  }, [vaultKey]);
-
-  if (!vaultKey) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-8 bg-[#030303] text-white">
-        <div className="text-center max-w-md">
-          <ShieldAlert size={48} className="text-red-500 mx-auto mb-4" />
-          <h2 className="text-2xl font-serif mb-2">Vault Locked</h2>
-          <p className="text-white/60 mb-6">You must unlock your vault on the Dashboard before running a security scan.</p>
-          <Link to="/" className="inline-flex items-center gap-2 px-6 py-3 bg-white/10 hover:bg-white/20 rounded-xl transition-colors font-display uppercase tracking-widest text-xs">
-            <ArrowLeft size={16} /> Back to Vault
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => { loadAndAnalyze(); }, [loadAndAnalyze]);
 
   const pwned = analyzed.filter(a => a.pwnedCount > 0);
   const weak = analyzed.filter(a => a.strength < 3 && a.pwnedCount === 0);
   const reused = analyzed.filter(a => a.isReused);
 
   return (
-    <div className="min-h-screen bg-[#030303] text-white p-6 md:p-12 font-sans selection:bg-indigo-500/30">
+    <div className="text-white">
       <div className="max-w-5xl mx-auto">
-        <div className="flex justify-between items-center mb-12">
+        <div className="flex justify-between items-start gap-4 flex-wrap mb-12">
           <div>
-            <Link to="/" className="inline-flex items-center gap-2 text-white/40 hover:text-white mb-4 transition-colors font-display uppercase tracking-widest text-[10px]">
-              <ArrowLeft size={12} /> Back to Vault
-            </Link>
             <h1 className="text-4xl font-serif font-bold tracking-tight">Security Dashboard</h1>
             <p className="text-white/50 mt-2 max-w-xl">We analyze your passwords locally in your browser. Breach checks use strict k-anonymity (sending only a 5-character hash prefix) to ensure your passwords never leave your device.</p>
           </div>
@@ -170,7 +126,17 @@ export default function Security() {
               </div>
             </div>
 
-            {pwned.length === 0 && weak.length === 0 && reused.length === 0 && (
+            {breachCheckFailed && (
+              <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-sm">
+                The breach check couldn't reach Have I Been Pwned (offline or blocked), so compromised passwords may be missing. Try Rescan.
+              </div>
+            )}
+
+            {analyzed.length === 0 && !breachCheckFailed && (
+              <p className="text-white/50 text-center py-12">No passwords to scan yet.</p>
+            )}
+
+            {analyzed.length > 0 && !breachCheckFailed && pwned.length === 0 && weak.length === 0 && reused.length === 0 && (
               <div className="text-center py-16 bg-green-500/5 border border-green-500/20 rounded-3xl">
                 <ShieldCheck size={48} className="text-green-500 mx-auto mb-4" />
                 <h3 className="text-2xl font-serif text-green-400 mb-2">Your vault is in great shape!</h3>
@@ -182,8 +148,8 @@ export default function Security() {
               <div>
                 <h3 className="text-red-400 font-display uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><ShieldAlert size={16} /> Pwned Passwords (Change Immediately)</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                  {pwned.map((a, i) => (
-                    <div key={i} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
+                  {pwned.map((a) => (
+                    <div key={a.id} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
                       <span className="font-bold">{a.title}</span>
                       <span className="text-red-400 text-xs font-mono bg-red-400/10 px-3 py-1 rounded-full">Exposed {a.pwnedCount.toLocaleString()} times</span>
                     </div>
@@ -196,8 +162,8 @@ export default function Security() {
               <div>
                 <h3 className="text-orange-400 font-display uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><AlertTriangle size={16} /> Weak Passwords</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                  {weak.map((a, i) => (
-                    <div key={i} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
+                  {weak.map((a) => (
+                    <div key={a.id} className="p-4 border-b border-white/10 last:border-0 flex justify-between items-center">
                       <span className="font-bold">{a.title}</span>
                       <span className="text-orange-400 text-xs font-mono bg-orange-400/10 px-3 py-1 rounded-full">Score: {a.strength}/4</span>
                     </div>
@@ -210,8 +176,8 @@ export default function Security() {
               <div>
                 <h3 className="text-yellow-400 font-display uppercase tracking-widest text-sm mb-4 flex items-center gap-2"><Key size={16} /> Reused Passwords</h3>
                 <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-                  {reused.map((a, i) => (
-                    <div key={i} className="p-4 border-b border-white/10 last:border-0">
+                  {reused.map((a) => (
+                    <div key={a.id} className="p-4 border-b border-white/10 last:border-0">
                       <span className="font-bold">{a.title}</span>
                     </div>
                   ))}

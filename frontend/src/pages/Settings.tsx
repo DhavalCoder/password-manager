@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { generateSalt, deriveKeyEncryptionKey, wrapVaultKey } from '../lib/crypto';
+import { changeMasterPassword, WrongMasterPasswordError } from '../lib/vault';
+import zxcvbn from 'zxcvbn';
 import { Shield, Key, ArrowLeft, CheckCircle, Smartphone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 export default function Settings() {
-  const { vaultKey, rawMasterPassword, setRawMasterPassword } = useAuth();
+  const { user } = useAuth();
   
   // Master Password State
   const [currentPwd, setCurrentPwd] = useState('');
@@ -23,10 +24,6 @@ export default function Settings() {
   const [verifyCode, setVerifyCode] = useState('');
   const [isEnrollingMfa, setIsEnrollingMfa] = useState(false);
 
-  useEffect(() => {
-    loadMfaFactors();
-  }, []);
-
   const loadMfaFactors = async () => {
     try {
       const { data, error } = await supabase.auth.mfa.listFactors();
@@ -37,54 +34,37 @@ export default function Settings() {
     }
   };
 
+  useEffect(() => {
+    loadMfaFactors();
+  }, []);
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vaultKey || !rawMasterPassword) {
-      toast.error("Vault is locked. Please unlock first.");
-      return;
-    }
-    if (currentPwd !== rawMasterPassword) {
-      toast.error("Current password is incorrect.");
-      return;
-    }
+    if (!user) return;
     if (newPwd !== confirmPwd) {
       toast.error("New passwords do not match.");
       return;
     }
-    if (newPwd.length < 8) {
-      toast.error("Password must be at least 8 characters.");
+    if (newPwd.length < 10 || zxcvbn(newPwd).score < 2) {
+      toast.error("Choose a stronger master password (at least 10 characters, hard to guess).");
+      return;
+    }
+    if (newPwd === currentPwd) {
+      toast.error("The new password must be different.");
       return;
     }
 
     setIsChangingPwd(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
-      // 1. Generate new salt and KEK
-      const newSalt = await generateSalt();
-      const newKek = await deriveKeyEncryptionKey(newPwd, newSalt);
-      
-      // 2. Wrap existing Vault Key with new KEK
-      const newWrappedVaultKey = await wrapVaultKey(vaultKey, newKek);
-
-      // 3. Update database
-      const { error } = await supabase.from('user_keys').update({
-        salt: newSalt,
-        wrapped_vault_key: newWrappedVaultKey
-      }).eq('user_id', user.id);
-
-      if (error) throw error;
-
-      // 4. Update local session
-      setRawMasterPassword(newPwd);
-      
+      // Re-wraps the vault key; throws if the current password is wrong.
+      await changeMasterPassword(user.id, currentPwd, newPwd);
+      await logActivity('Changed Master Password', 'account');
       setCurrentPwd('');
       setNewPwd('');
       setConfirmPwd('');
-      toast.success("Master password changed successfully!");
-    } catch (e: any) {
-      toast.error(e.message || "Failed to change password.");
+      toast.success("Master password changed. Use the new one next time you unlock.");
+    } catch (e) {
+      toast.error(e instanceof WrongMasterPasswordError ? "Current master password is incorrect." : (e as Error).message || "Failed to change password.");
     } finally {
       setIsChangingPwd(false);
     }

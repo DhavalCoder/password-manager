@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { generateVaultKey, encryptItemData, importPublicKey, encryptWithPublicKey } from '../lib/crypto';
+import { Credential, toSharePayload } from '../lib/vault';
 
-export function ShareCredentialForm({ credential, onSuccess }: { credential: any, onSuccess: () => void }) {
+export function ShareCredentialForm({ credential, onSuccess }: { credential: Credential, onSuccess: () => void }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -20,7 +21,7 @@ export function ShareCredentialForm({ credential, onSuccess }: { credential: any
 
       // 1. Resolve a specific sharing recipient without exposing the full profile directory.
       const { data: recipientData, error: profileErr } = await supabase
-        .rpc('get_sharing_recipient', { p_email: email })
+        .rpc('get_sharing_recipient', { p_email: email.trim().toLowerCase() })
         .maybeSingle();
       const profile = recipientData as { id: string; public_key: string } | null;
       if (profileErr) throw profileErr;
@@ -30,17 +31,7 @@ export function ShareCredentialForm({ credential, onSuccess }: { credential: any
       const itemKey = await generateVaultKey();
       
       // 3. Encrypt the credential data with the Item Key
-      const rawData = JSON.stringify({
-        title: credential.title,
-        username: credential.username,
-        password: credential.password_hash, // It's decrypted in memory
-        api_key: credential.api_key,
-        secret_key: credential.secret_key,
-        phone: credential.phone,
-        url: credential.access_url,
-        notes: credential.notes,
-        totp_secret: credential.totp_secret
-      });
+      const rawData = JSON.stringify(toSharePayload(credential));
       const encryptedData = await encryptItemData(rawData, itemKey);
 
       // 4. Wrap the Item Key with the recipient's Public Key
@@ -70,9 +61,10 @@ export function ShareCredentialForm({ credential, onSuccess }: { credential: any
           ? `Credential shared with ${email}, but the email notification could not be sent.`
           : `Credential shared with ${email} securely!`
       );
-      setTimeout(onSuccess, 1500);
-    } catch (err: any) {
-      setError(err.message || 'Failed to share credential');
+      setEmail('');
+      onSuccess();
+    } catch (err) {
+      setError((err as Error).message || 'Failed to share credential');
     } finally {
       setIsLoading(false);
     }

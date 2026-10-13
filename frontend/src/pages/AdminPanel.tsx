@@ -212,8 +212,11 @@ export default function AdminPanel() {
 
   // ----- PROMOTION FLOW -----
   const executePromotion = async () => {
-    if (!selectedUser || !orgId || !myWrappedOrgKey || !privateKey) {
-      return toast.error("Missing required cryptographic material.");
+    if (!privateKey) {
+      return toast.error("Unlock your vault first: open the main app, enter your master password, then come back.");
+    }
+    if (!selectedUser || !orgId || !myWrappedOrgKey) {
+      return toast.error("Missing organization key material. Reload the page and try again.");
     }
     
     setErrorMsg('');

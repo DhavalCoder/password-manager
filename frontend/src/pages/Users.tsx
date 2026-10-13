@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase, logActivity } from '../lib/supabase';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users as UsersIcon, Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function Users() {

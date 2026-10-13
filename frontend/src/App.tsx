@@ -51,15 +51,14 @@ function App() {
             <Route index element={<Dashboard />} />
             <Route path="inbox" element={<Inbox />} />
             <Route path="categories" element={<Categories />} />
-            <Route path="categories/:name" element={<Dashboard />} />
             <Route path="clients" element={<Clients />} />
-            <Route path="clients/:id" element={<Dashboard />} />
             <Route path="users" element={<Users />} />
             <Route path="logs" element={<Logs />} />
             <Route path="security" element={<Security />} />
             <Route path="settings" element={<Settings />} />
             <Route path="vaults" element={<Vaults />} />
           </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
