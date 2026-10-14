@@ -1,17 +1,15 @@
 {
   "desktop": {
-    "count": 96,
+    "count": 192,
     "width": 1280,
     "height": 720,
-    "path": "/film/d/%04d.avif?v=mv7na435",
-    "fallback": "/film/d/%04d.webp?v=mv7na435"
+    "path": "/film/d/%04d.webp?v=mv6ygol7"
   },
   "mobile": {
-    "count": 96,
+    "count": 192,
     "width": 720,
     "height": 1280,
-    "path": "/film/m/%04d.avif?v=mv7na435",
-    "fallback": "/film/m/%04d.webp?v=mv7na435"
+    "path": "/film/m/%04d.webp?v=mv6ygol7"
   },
-  "poster": "/film/poster.webp?v=mv7na435"
+  "poster": "/film/poster.webp?v=mv6ygol7"
 }
