@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>VaultGuru pitch</title>
+<style>
+@font-face { font-family: 'Jakarta'; src: url('../frontend/node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2'); font-weight: 200 800; }
+@font-face { font-family: 'Mono'; src: url('../frontend/node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; }
+
+:root {
+  --ink: #0B1120; --ink2: #111833; --violet: #7C5CFF; --lav: #A78BFA; --lav2: #C4B5FD;
+  --slate: #94A3B8; --white: #F8FAFC; --ease: cubic-bezier(.22, 1, .36, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ink); }
+body { font-family: 'Jakarta', sans-serif; color: var(--white); -webkit-font-smoothing: antialiased; }
+.stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+
+/* Film layer (frames chosen by seek()) */
+#film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.vignette { position: absolute; inset: 0; background:
+  radial-gradient(70% 60% at 50% 45%, transparent 30%, rgb(5 8 20 / .78) 100%),
+  linear-gradient(to top, rgb(11 17 32 / .92) 0%, rgb(11 17 32 / .2) 45%, transparent 70%); }
+.glow { position: absolute; inset: 0; background: radial-gradient(45% 50% at 50% 45%, rgb(124 92 255 / .22), transparent 70%); }
+
+/* Scenes */
+.scene { position: absolute; inset: 0; opacity: 0;
+  animation: s-in .5s ease var(--s) both, s-out .45s ease var(--e) forwards; }
+.scene.solid { background: radial-gradient(60% 60% at 50% 40%, #171a3d 0%, var(--ink) 70%); }
+@keyframes s-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes s-out { from { opacity: 1; } to { opacity: 0; } }
+
+.up { animation: up .8s var(--ease) var(--t) both; }
+@keyframes up { from { opacity: 0; transform: translateY(34px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+.pop { animation: pop .7s cubic-bezier(.34, 1.56, .64, 1) var(--t) both; }
+@keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+.fade { animation: s-in .6s ease var(--t) both; }
+
+.h1 { font-size: 104px; line-height: 1.02; font-weight: 750; letter-spacing: -.035em; }
+.h2 { font-size: 76px; line-height: 1.05; font-weight: 720; letter-spacing: -.03em; }
+.violet { color: var(--lav2); }
+.mono { font-family: 'Mono', monospace; letter-spacing: .14em; text-transform: uppercase; font-size: 22px; color: var(--lav); font-weight: 600; }
+.sub { font-size: 34px; color: #CBD5E1; font-weight: 450; letter-spacing: -.01em; }
+.icon { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Scene 1: scattered logins */
+.chip { position: absolute; display: flex; align-items: center; gap: 18px; padding: 22px 30px; border-radius: 20px;
+  background: rgb(15 23 42 / .72); border: 1.5px dashed rgb(248 113 113 / .55); color: #FECACA; font-size: 30px; font-weight: 600;
+  backdrop-filter: blur(8px); box-shadow: 0 20px 60px rgb(0 0 0 / .35);
+  animation: up .8s var(--ease) var(--t) both, drift 6s ease-in-out var(--t) infinite alternate; }
+.chip .icon { font-size: 36px; color: #FCA5A5; }
+@keyframes drift { from { translate: 0 0; } to { translate: var(--dx) var(--dy); } }
+
+/* Scene 2: logo */
+.center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.logo { width: 200px; height: 200px; border-radius: 48px; box-shadow: 0 30px 90px rgb(124 92 255 / .45); }
+
+/* Scene 3: encryption card */
+.card { border-radius: 28px; background: rgb(15 23 42 / .8); border: 1px solid rgb(255 255 255 / .1); box-shadow: 0 30px 80px rgb(0 0 0 / .4); backdrop-filter: blur(10px); }
+.enc { position: absolute; left: 160px; right: 160px; bottom: 150px; padding: 36px 44px; display: grid; grid-template-columns: 1fr 80px 1.5fr; align-items: center; gap: 24px; }
+.enc .label { font-size: 22px; color: var(--slate); margin-bottom: 10px; }
+.enc .plain { font-family: 'Mono', monospace; font-size: 34px; color: #fff; }
+.enc .cipher { font-family: 'Mono', monospace; font-size: 30px; color: #93C5FD; white-space: nowrap; overflow: hidden; width: 0;
+  animation: type 1.6s steps(46) var(--t) forwards; }
+@keyframes type { to { width: 100%; } }
+.enc .arrow { font-size: 56px; color: var(--lav); display: grid; place-items: center; }
+
+/* Scene 4: import mapping */
+.map { position: absolute; left: 50%; top: 480px; translate: -50% 0; display: grid; grid-template-columns: 420px 220px 340px; row-gap: 30px; align-items: center; }
+.col { padding: 22px 30px; border-radius: 16px; font-size: 32px; font-weight: 600; }
+.col.src { font-family: 'Mono', monospace; font-size: 27px; background: rgb(30 41 59 / .9); border: 1px solid rgb(255 255 255 / .12); color: #CBD5E1; }
+.col.dst { background: rgb(124 92 255 / .16); border: 1px solid rgb(167 139 250 / .45); color: var(--lav2); }
+.line { width: 220px; height: 40px; }
+.line path { fill: none; stroke: var(--lav); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1;
+  animation: draw .6s ease var(--t) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* Scenes 5 & 6: feature cards */
+.grid { position: absolute; left: 140px; right: 140px; top: 420px; display: grid; gap: 32px; }
+.fcard { padding: 44px 40px; }
+.fcard .ic { width: 84px; height: 84px; border-radius: 22px; display: grid; place-items: center; font-size: 44px; color: var(--lav2); background: rgb(124 92 255 / .16); margin-bottom: 30px; }
+.fcard h3 { font-size: 40px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 14px; }
+.fcard p { font-size: 26px; line-height: 1.4; color: var(--slate); }
+.totp { margin-top: 18px; display: flex; align-items: center; gap: 18px; font-family: 'Mono', monospace; font-size: 40px; color: #fff; letter-spacing: .08em; }
+.ring { width: 44px; height: 44px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 5; }
+.ring .bg { stroke: rgb(255 255 255 / .12); }
+.ring .fg { stroke: var(--lav); stroke-dasharray: 113; animation: ring 4s linear var(--t) both; }
+@keyframes ring { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 113; } }
+
+/* Scene 7: key rotation */
+.keybox { position: absolute; left: 160px; bottom: 170px; display: flex; align-items: center; gap: 40px; }
+.keyic { width: 150px; height: 150px; border-radius: 40px; display: grid; place-items: center; font-size: 76px; color: var(--lav2);
+  background: rgb(124 92 255 / .18); border: 1px solid rgb(167 139 250 / .4); position: relative; }
+.keyic .spin { position: absolute; inset: -18px; font-size: 186px; color: rgb(167 139 250 / .35); animation: spin 2.4s cubic-bezier(.65, 0, .35, 1) var(--t) both; }
+@keyframes spin { from { transform: rotate(-200deg); opacity: 0; } 30% { opacity: 1; } to { transform: rotate(0); opacity: 1; } }
+.log { font-family: 'Mono', monospace; font-size: 24px; color: var(--slate); margin-top: 20px; }
+
+/* Scene 8: CTA */
+.pill { display: inline-flex; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 999px; font-size: 26px; font-weight: 600;
+  color: var(--lav2); background: rgb(124 92 255 / .16); border: 1px solid rgb(167 139 250 / .4); }
+.pill i { width: 12px; height: 12px; border-radius: 50%; background: var(--lav); }
+.cta { display: inline-flex; align-items: center; gap: 18px; padding: 30px 52px; border-radius: 22px; font-size: 40px; font-weight: 700;
+  background: var(--lav); color: #1A1033; box-shadow: 0 24px 70px rgb(124 92 255 / .5); }
+.url { font-family: 'Mono', monospace; font-size: 30px; color: #CBD5E1; letter-spacing: .04em; }
+
+/* Bottom brand strip + progress */
+.brand { position: absolute; left: 80px; top: 64px; display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 700; z-index: 5; }
+.brand .mark { border-radius: 14px; }
+.progress { position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--lav); transform-origin: left; transform: scaleX(0);
+  animation: grow 30s linear 0s forwards; z-index: 5; opacity: .85; }
+@keyframes grow { to { transform: scaleX(1); } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <img id="film" alt="" />
+  <div class="vignette"></div>
+
+  <div class="brand fade" style="--t: 3.6s"><svg viewBox="0 0 64 64" class="mark" style="width:52px;height:52px"><rect width="64" height="64" rx="15" fill="#A78BFA"/><path transform="translate(14 13) scale(1.5)" fill="none" stroke="#1A1033" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>VaultGuru</div>
+
+  <!-- 1. Problem: 0 - 3.4s -->
+  <section class="scene" style="--s: 0s; --e: 3.2s">
+    <div class="chip" style="--t: .25s; left: 980px; top: 150px; --dx: -18px; --dy: 14px">{{file-spreadsheet}} client-logins-FINAL(3).xlsx</div>
+    <div class="chip" style="--t: .55s; left: 1180px; top: 360px; --dx: 14px; --dy: -12px">{{message-square}} #general · "here's the API key"</div>
+    <div class="chip" style="--t: .85s; left: 1040px; top: 570px; --dx: -12px; --dy: -16px">{{smartphone}} 2FA codes on one person's phone</div>
+    <div style="position: absolute; left: 160px; bottom: 170px">
+      <p class="mono up" style="--t: .1s; color: #FCA5A5">The problem</p>
+      <h1 class="h1" style="margin-top: 22px"><span class="up" style="--t: .25s; display: block">Your clients' logins</span><span class="up" style="--t: .45s; display: block">are everywhere.</span></h1>
+    </div>
+  </section>
+
+  <!-- 2. Brand: 3.4 - 7s -->
+  <section class="scene solid" style="--s: 3.2s; --e: 6.9s">
+    <div class="glow"></div>
+    <div class="center"><div>
+      <span class="logo pop" style="--t: 3.5s; display: inline-block"><svg viewBox="0 0 64 64" class="mark" style="width:200px;height:200px;display:block"><rect width="64" height="64" rx="15" fill="#A78BFA"/><path transform="translate(14 13) scale(1.5)" fill="none" stroke="#1A1033" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+      <h1 class="h1 up" style="--t: 3.85s; margin-top: 52px">VaultGuru</h1>
+      <p class="sub up" style="--t: 4.15s; margin-top: 22px">One encrypted vault for every client.</p>
+      <p class="mono up" style="--t: 4.45s; margin-top: 34px">For agencies &amp; freelancers</p>
+    </div></div>
+  </section>
+
+  <!-- 3. Zero-knowledge: 7 - 11s -->
+  <section class="scene" style="--s: 6.9s; --e: 10.9s">
+    <div style="position: absolute; inset: 0; background: linear-gradient(90deg, rgb(11 17 32 / .9) 0%, rgb(11 17 32 / .65) 42%, transparent 75%)"></div>
+    <div style="position: absolute; left: 160px; top: 200px">
+      <p class="mono up" style="--t: 7.1s">Zero-knowledge · AES-256-GCM</p>
+      <h1 class="h1" style="margin-top: 24px"><span class="up" style="--t: 7.25s; display: block">Encrypted on your device.</span><span class="up violet" style="--t: 7.45s; display: block">We can't read it.</span></h1>
+    </div>
+    <div class="enc card up" style="--t: 7.9s">
+      <div><p class="label">What you type</p><p class="plain">Croissant!Oven-2291</p></div>
+      <div class="arrow">{{lock}}</div>
+      <div style="min-width: 0"><p class="label">What our servers store</p><p class="cipher" style="--t: 8.4s">v2:hLdVE+norTvBzaEyT0pDZ5DDytRq9fOG4D899AldZml</p></div>
+    </div>
+  </section>
+
+  <!-- 4. Import: 11 - 15s -->
+  <section class="scene solid" style="--s: 10.9s; --e: 14.9s">
+    <div class="glow"></div>
+    <div style="position: absolute; left: 0; right: 0; top: 190px; text-align: center">
+      <p class="mono up" style="--t: 11.1s">Smart import · CSV · Excel · JSON</p>
+      <h1 class="h2 up" style="--t: 11.25s; margin-top: 22px">Import your spreadsheet in seconds.</h1>
+    </div>
+    <div class="map">
+      <div class="col src up" style="--t: 11.6s">Asset Label</div>
+      <svg class="line" viewBox="0 0 220 40"><path pathLength="1" style="--t: 12.2s" d="M10 20 H200 M188 10 L200 20 L188 30" /></svg>
+      <div class="col dst up" style="--t: 12.5s">Title</div>
+      <div class="col src up" style="--t: 11.75s">Login / Client ID</div>
+      <svg class="line" viewBox="0 0 220 40"><path pathLength="1" style="--t: 12.45s" d="M10 20 H200 M188 10 L200 20 L188 30" /></svg>
+      <div class="col dst up" style="--t: 12.75s">Username</div>
+      <div class="col src up" style="--t: 11.9s">Secret Value</div>
+      <svg class="line" viewBox="0 0 220 40"><path pathLength="1" style="--t: 12.7s" d="M10 20 H200 M188 10 L200 20 L188 30" /></svg>
+      <div class="col dst up" style="--t: 13s">Password</div>
+    </div>
+    <p class="sub up" style="--t: 13.3s; position: absolute; left: 0; right: 0; bottom: 120px; text-align: center; font-size: 28px; color: var(--slate)">AI sees column names only. Every value is encrypted on your device first.</p>
+  </section>
+
+  <!-- 5. Features I: 15 - 19s -->
+  <section class="scene solid" style="--s: 14.9s; --e: 18.9s">
+    <div style="position: absolute; left: 140px; top: 200px">
+      <p class="mono up" style="--t: 15.1s">Built for agencies</p>
+      <h1 class="h2 up" style="--t: 15.25s; margin-top: 22px">Organize. Share. Stay in control.</h1>
+    </div>
+    <div class="grid" style="grid-template-columns: repeat(3, 1fr)">
+      <div class="fcard card up" style="--t: 15.6s"><div class="ic">{{briefcase}}</div><h3>Organize by client</h3><p>Every login, key and note filed under the client it belongs to.</p></div>
+      <div class="fcard card up" style="--t: 15.8s"><div class="ic">{{users}}</div><h3>Team vaults with roles</h3><p>Owners, admins and read-only members, each with their own key.</p></div>
+      <div class="fcard card up" style="--t: 16s"><div class="ic">{{share-2}}</div><h3>Secure sharing</h3><p>Send one item end-to-end encrypted, straight to a teammate's inbox.</p></div>
+    </div>
+  </section>
+
+  <!-- 6. Features II: 19 - 23s -->
+  <section class="scene solid" style="--s: 18.9s; --e: 22.9s">
+    <div style="position: absolute; left: 140px; top: 200px">
+      <p class="mono up" style="--t: 19.1s">Everything in one place</p>
+      <h1 class="h2 up" style="--t: 19.25s; margin-top: 22px">Security that works for you.</h1>
+    </div>
+    <div class="grid" style="grid-template-columns: repeat(4, 1fr); gap: 28px">
+      <div class="fcard card up" style="--t: 19.5s"><div class="ic">{{clock}}</div><h3>2FA codes</h3><p>Live authenticator codes next to the login.</p>
+        <div class="totp"><svg class="ring" viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18" /><circle class="fg" style="--t: 19.5s" cx="22" cy="22" r="18" /></svg>482 913</div></div>
+      <div class="fcard card up" style="--t: 19.7s"><div class="ic">{{shield-alert}}</div><h3>Breach scan</h3><p>Finds weak, reused and breached passwords.</p></div>
+      <div class="fcard card up" style="--t: 19.9s"><div class="ic">{{rotate-ccw-clock}}</div><h3>Version history</h3><p>Restore any of the last 20 versions.</p></div>
+      <div class="fcard card up" style="--t: 20.1s"><div class="ic">{{scroll-text}}</div><h3>Activity log</h3><p>See what was revealed, copied or shared.</p></div>
+    </div>
+  </section>
+
+  <!-- 7. Key rotation: 23 - 26.5s -->
+  <section class="scene" style="--s: 22.9s; --e: 26.4s">
+    <div style="position: absolute; inset: 0; background: linear-gradient(0deg, rgb(11 17 32 / .9) 0%, rgb(11 17 32 / .5) 40%, transparent 70%)"></div>
+    <div class="keybox">
+      <div class="keyic pop" style="--t: 23.2s">{{key-round}}<span class="spin" style="--t: 23.4s; display: grid; place-items: center">{{refresh-cw}}</span></div>
+      <div>
+        <p class="mono up" style="--t: 23.3s">Team offboarding</p>
+        <h1 class="h2" style="margin-top: 18px"><span class="up" style="--t: 23.45s; display: block">Someone leaves?</span><span class="up violet" style="--t: 23.75s; display: block">The team key rotates automatically.</span></h1>
+        <p class="log up" style="--t: 24.4s">member removed · new team key issued · old access gone</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. CTA: 26.5 - 30s -->
+  <section class="scene" style="--s: 26.4s; --e: 99s">
+    <div class="center"><div>
+      <span class="pill up" style="--t: 26.6s"><i></i>Free during early access</span>
+      <h1 class="h1" style="margin-top: 40px"><span class="up" style="--t: 26.8s; display: block">One vault. Every client.</span><span class="up violet" style="--t: 27.05s; display: block">Zero-knowledge.</span></h1>
+      <div class="up" style="--t: 27.5s; margin-top: 56px"><span class="cta">Create your free vault {{arrow-right}}</span></div>
+      <p class="url up" style="--t: 27.8s; margin-top: 34px">valutguru.web.app</p>
+    </div></div>
+  </section>
+
+  <div class="progress"></div>
+</div>
+
+<script>
+// Film frames from the site's own vault film, scrubbed by the timeline.
+const FRAME = (i) => `../frontend/public/film/d/${String(i).padStart(4, '0')}.webp`;
+// [startMs, endMs, firstFrame, lastFrame, opacity]
+const FILM = [
+  [0, 3400, 1, 50, .62],
+  [6900, 11000, 50, 115, .7],
+  [22900, 26500, 115, 175, .7],
+  [26400, 30000, 175, 192, .5],
+];
+const film = document.getElementById('film');
+const frames = {};
+for (const [, , a, b] of FILM) for (let i = a; i <= b; i++) frames[i] ??= Object.assign(new Image(), { src: FRAME(i) });
+
+function filmAt(ms) {
+  // Fade in/out over 450ms at segment edges.
+  for (const [s, e, a, b, op] of FILM) {
+    if (ms >= s && ms <= e) {
+      const p = (ms - s) / (e - s);
+      const edge = Math.min(1, (ms - s) / 450, (e - ms) / 450);
+      return { frame: Math.round(a + (b - a) * p), opacity: op * Math.max(0, edge) };
+    }
+  }
+  return { frame: null, opacity: 0 };
+}
+
+window.seek = (ms) => {
+  for (const a of document.getAnimations()) { a.pause(); a.currentTime = ms; }
+  const { frame, opacity } = filmAt(ms);
+  if (frame) film.src = frames[frame].src;
+  film.style.opacity = opacity;
+};
+window.ready = async () => {
+  await document.fonts.ready;
+  await Promise.all([...Object.values(frames), ...document.images].map((img) => img.decode().catch(() => {})));
+  return true;
+};
+// Live preview when opened directly: play the timeline once.
+if (!location.search.includes('render')) {
+  const t0 = performance.now();
+  const tick = () => { const ms = (performance.now() - t0) % 30000; window.seek(ms); requestAnimationFrame(tick); };
+  window.ready().then(tick);
+}
+</script>
+</body>
+</html>
