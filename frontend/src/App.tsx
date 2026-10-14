@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { arrivedAt, rememberReturnTo } from './lib/returnTo';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/Layout';
@@ -23,7 +24,14 @@ const Vaults = lazy(() => import('./pages/Vaults'));
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated } = useAuth();
-  return isAuthenticated ? children : <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (isAuthenticated) {
+    arrivedAt(location.pathname + location.search);
+    return children;
+  }
+  // Come back here after signing in (e.g. /inbox from a share email).
+  rememberReturnTo(location.pathname + location.search);
+  return <Navigate to="/login" replace />;
 };
 
 const PageFallback = () => (

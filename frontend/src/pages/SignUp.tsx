@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { returnTo } from '../lib/returnTo';
 import { MailCheck } from 'lucide-react';
 import { usePasswordScore } from '../lib/strength';
 import { useAuth } from '../context/AuthContext';
@@ -23,7 +24,7 @@ export default function SignUp() {
   // Hooks run on every render, before any early return.
   const score = usePasswordScore(password);
 
-  if (isAuthenticated) return <Navigate to="/" replace />;
+  if (isAuthenticated) return <Navigate to={returnTo()} replace />;
 
   const mismatch = confirmPassword.length > 0 && confirmPassword !== password;
 

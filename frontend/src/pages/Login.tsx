@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import { returnTo } from '../lib/returnTo';
 import { AuthShell, GoogleButton } from '../components/AuthShell';
 import { Button, Field, Notice, PasswordInput, TextInput } from '../components/ui';
 
@@ -12,7 +13,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { isAuthenticated } = useAuth();
 
-  if (isAuthenticated) return <Navigate to="/" replace />;
+  if (isAuthenticated) return <Navigate to={returnTo()} replace />;
 
   const handleGoogleLogin = async () => {
     setLoading(true);

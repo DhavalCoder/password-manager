@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { generateVaultKey, encryptItemData, importPublicKey, encryptWithPublicKey } from '../lib/crypto';
-import { Credential, toSharePayload } from '../lib/vault';
+import { Credential } from '../lib/vault';
+import { findRecipient, notifyShares, shareCredential } from '../lib/sharing';
 import { Lock, Send } from 'lucide-react';
 import { Button, Field, Notice, TextInput } from './ui';
 
@@ -19,47 +19,13 @@ export function ShareCredentialForm({ credential, onSuccess }: { credential: Cre
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
-      if (email.toLowerCase() === user.email?.toLowerCase()) throw new Error("You cannot share with yourself.");
-
-      // 1. Resolve a specific sharing recipient without exposing the full profile directory.
-      const { data: recipientData, error: profileErr } = await supabase
-        .rpc('get_sharing_recipient', { p_email: email.trim().toLowerCase() })
-        .maybeSingle();
-      const profile = recipientData as { id: string; public_key: string } | null;
-      if (profileErr) throw profileErr;
-      if (!profile?.public_key) throw new Error(`User with email ${email} is not registered or has not initialized their vault.`);
-
-      // 2. Generate a random Item Key for this specific share
-      const itemKey = await generateVaultKey();
-      
-      // 3. Encrypt the credential data with the Item Key
-      const rawData = JSON.stringify(toSharePayload(credential));
-      const encryptedData = await encryptItemData(rawData, itemKey);
-
-      // 4. Wrap the Item Key with the recipient's Public Key
-      const recipientPubKey = await importPublicKey(profile.public_key);
-      const exportedItemKey = await window.crypto.subtle.exportKey("raw", itemKey);
-      const itemKeyBase64 = btoa(String.fromCharCode(...new Uint8Array(exportedItemKey)));
-      const wrappedItemKey = await encryptWithPublicKey(recipientPubKey, itemKeyBase64);
-
-      // 5. Create the share through an ownership-validating database function.
-      const { data: shareId, error: shareError } = await supabase.rpc('create_credential_share', {
-        p_recipient_id: profile.id,
-        p_credential_id: credential.id,
-        p_encrypted_item_data: encryptedData,
-        p_wrapped_item_key: wrappedItemKey
-      });
-      
-      if (shareError) throw shareError;
-
-      // 6. Notify the validated share recipient. The Edge Function derives the
-      // recipient from the share rather than trusting a browser-provided email.
-      const { error: notificationError } = await supabase.functions.invoke('send-share-email', {
-        body: { shareId }
-      });
+      const recipient = await findRecipient(email, user.email);
+      const shareId = await shareCredential(credential, recipient);
+      // The Edge Function derives the recipient from the share, not from the browser.
+      const emailed = await notifyShares([shareId]);
 
       setSuccess(
-        notificationError
+        !emailed
           ? `Shared with ${email}. The email notification couldn't be sent, so let them know it's in their Inbox.`
           : `Shared with ${email}. It's waiting in their Inbox.`
       );

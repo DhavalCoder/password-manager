@@ -1,15 +1,20 @@
 // Shared helpers for VaultGuru Edge Functions that send email.
 //
-// Two providers; the first one configured wins (supabase secrets set ...):
+// Three providers; the first one configured wins (supabase secrets set ...):
 //
-// 1. Microsoft 365 mailbox via Microsoft Graph (sends as your own address,
+// 1. MailerSend (https://www.mailersend.com):
+//      MAILERSEND_API_KEY   API token with "Email: full access"
+//      MAILERSEND_FROM      sender on a domain verified in MailerSend, e.g. no-reply@yourdomain.com
+//      MAILERSEND_FROM_NAME optional display name (default "VaultGuru")
+//
+// 2. Microsoft 365 mailbox via Microsoft Graph (sends as your own address,
 //    copies land in its Sent Items). Needs an Entra ID app registration with
 //    the Mail.Send *application* permission (admin-consented):
 //      MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET
 //      MS_SENDER       mailbox to send as, e.g. info@yourdomain.com
 //    (SMTP can't be used: Edge Functions block outbound port 587.)
 //
-// 2. Resend:
+// 3. Resend:
 //      RESEND_API_KEY
 //      EMAIL_FROM      e.g. "VaultGuru <no-reply@yourdomain.com>" (domain verified in Resend).
 //                      Defaults to Resend's test sender, which can ONLY deliver to the
@@ -44,22 +49,84 @@ export async function userClient(req: Request): Promise<{ client: SupabaseClient
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-/** Simple, client-safe HTML layout. Never put secrets in emails. */
-export const layout = (heading: string, bodyHtml: string, cta?: { label: string; href: string }) => `
-<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:32px;background:#0b0b10;color:#f4f3ef;border-radius:16px">
-  <p style="letter-spacing:.2em;font-size:11px;color:#a5a2ff;margin:0 0 16px">VAULTGURU</p>
-  <h1 style="font-size:22px;margin:0 0 16px;color:#fff">${heading}</h1>
-  <div style="font-size:15px;line-height:1.6;color:#d6d4cf">${bodyHtml}</div>
-  ${cta ? `<p style="margin:28px 0"><a href="${cta.href}" style="background:#7b61ff;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">${cta.label}</a></p>` : ""}
-  <p style="font-size:12px;color:#8a8790;margin-top:28px">VaultGuru will never ask for your master password by email, and never includes passwords in emails.</p>
-</div>`;
+/**
+ * Email layout: table-based with inline styles so it renders the same in
+ * Gmail, Outlook and Apple Mail. Never put secrets in emails.
+ */
+export const layout = (heading: string, bodyHtml: string, cta?: { label: string; href: string }, preheader = "") => `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>${heading}</title></head>
+<body style="margin:0;padding:0;background:#07070b">
+<span style="display:none;max-height:0;overflow:hidden;opacity:0">${preheader}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#07070b;padding:32px 12px">
+  <tr><td align="center">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+      <tr><td style="padding:0 8px 20px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          <td style="width:34px;height:34px;border-radius:10px;background:#7b61ff;text-align:center;vertical-align:middle;font-size:17px;color:#fff">&#128274;</td>
+          <td style="padding-left:10px;font-size:15px;font-weight:700;letter-spacing:.02em;color:#fff">VaultGuru</td>
+        </tr></table>
+      </td></tr>
+      <tr><td style="background:#12121a;border:1px solid #26263a;border-radius:20px;padding:36px 32px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+        <h1 style="margin:0 0 14px;font-size:24px;line-height:1.3;color:#ffffff">${heading}</h1>
+        <div style="font-size:15px;line-height:1.65;color:#cfcdd8">${bodyHtml}</div>
+        ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:30px 0 8px"><tr>
+          <td style="border-radius:12px;background:#7b61ff"><a href="${cta.href}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:12px">${cta.label} &rarr;</a></td>
+        </tr></table>
+        <p style="margin:14px 0 0;font-size:12px;color:#8a8796;word-break:break-all">Or open: <a href="${cta.href}" style="color:#a99bff">${cta.href}</a></p>` : ""}
+      </td></tr>
+      <tr><td style="padding:22px 12px 0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#77748a;text-align:center">
+        &#128737; End-to-end encrypted. VaultGuru never includes passwords in emails and will never ask for your master password.
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body></html>`;
 
 export type SendResult = { ok: true; id: string } | { ok: false; reason: "not_configured" | "provider_error"; detail?: string };
 
+/** True when any email provider is set up. */
+export const emailConfigured = () =>
+  !!(Deno.env.get("MAILERSEND_API_KEY") || Deno.env.get("MS_CLIENT_SECRET") || Deno.env.get("RESEND_API_KEY"));
+
 export async function sendEmail(to: string, subject: string, html: string): Promise<SendResult> {
+  if (Deno.env.get("MAILERSEND_API_KEY")) return sendViaMailerSend(to, subject, html);
   if (Deno.env.get("MS_CLIENT_SECRET")) return sendViaGraph(to, subject, html);
   if (Deno.env.get("RESEND_API_KEY")) return sendViaResend(to, subject, html);
   return { ok: false, reason: "not_configured" };
+}
+
+// --- MailerSend ----------------------------------------------------------------
+
+async function sendViaMailerSend(to: string, subject: string, html: string): Promise<SendResult> {
+  const from = Deno.env.get("MAILERSEND_FROM");
+  if (!from) return { ok: false, reason: "not_configured" };
+  try {
+    const res = await fetch("https://api.mailersend.com/v1/email", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Authorization: `Bearer ${Deno.env.get("MAILERSEND_API_KEY")}`,
+      },
+      body: JSON.stringify({
+        from: { email: from, name: Deno.env.get("MAILERSEND_FROM_NAME") ?? "VaultGuru" },
+        to: [{ email: to }],
+        subject,
+        html,
+        text: html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+      }),
+    });
+    // 202 Accepted: queued for delivery.
+    if (res.status !== 202) {
+      const data = await res.json().catch(() => ({}));
+      console.error("MailerSend error", res.status, data);
+      return { ok: false, reason: "provider_error", detail: typeof data?.message === "string" ? data.message : `HTTP ${res.status}` };
+    }
+    return { ok: true, id: res.headers.get("x-message-id") ?? `mailersend:${crypto.randomUUID()}` };
+  } catch (err) {
+    console.error("MailerSend failed", err);
+    return { ok: false, reason: "provider_error", detail: (err as Error).message };
+  }
 }
 
 // --- Microsoft Graph (Microsoft 365 mailbox) ---------------------------------

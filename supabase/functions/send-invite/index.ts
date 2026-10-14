@@ -2,7 +2,7 @@
 // recipient, inviter, and team are resolved server-side from the caller's own
 // invitation row, so this can't be used to send arbitrary email.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { appUrl, corsHeaders, escapeHtml, json, layout, sendEmail, userClient } from "../_shared/email.ts";
+import { appUrl, emailConfigured, corsHeaders, escapeHtml, json, layout, sendEmail, userClient } from "../_shared/email.ts";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -16,7 +16,7 @@ serve(async (req) => {
     const inviteId = payload?.inviteId;
     if (typeof inviteId !== "string" || !inviteId) return json({ error: "Missing inviteId" }, 400);
 
-    if (!Deno.env.get("RESEND_API_KEY")) return json({ sent: false, reason: "not_configured" }, 503);
+    if (!emailConfigured()) return json({ sent: false, reason: "not_configured" }, 503);
 
     const { data, error } = await caller.client.rpc("prepare_invite_email", { p_invite_id: inviteId });
     if (error) return json({ error: "Could not prepare invite" }, 400);

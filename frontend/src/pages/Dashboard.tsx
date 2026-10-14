@@ -12,6 +12,7 @@ import { ShareDialog } from '../components/vault/ShareDialog';
 import { ImportDialog } from '../components/vault/ImportDialog';
 import { DeleteVaultDialog, ExportDialog } from '../components/vault/VaultDialogs';
 import { HistoryDialog } from '../components/vault/HistoryDialog';
+import { ShareFolderDialog } from '../components/vault/ShareFolderDialog';
 import { Button, EmptyState, PageHeader, Skeleton, inputBase } from '../components/ui';
 import { NamedItem, isMissingTable, loadNamed } from '../lib/taxonomy';
 import { NONE, TYPE_GROUPS, describeCounts, emptyCounts, groupByService } from '../lib/folders';
@@ -27,6 +28,7 @@ type DialogState =
   | { kind: 'import' }
   | { kind: 'export' }
   | { kind: 'deleteVault' }
+  | { kind: 'shareFolder' }
   | null;
 
 const ITEMS_PER_PAGE = 12;
@@ -298,6 +300,7 @@ export default function Dashboard() {
         description={inFolder ? (folderNotes || describeCounts(folderCounts)) : undefined}
         actions={
           <>
+            {inFolder && displayed.length > 0 && <Button icon={Share2} onClick={() => setDialog({ kind: 'shareFolder' })}>Share folder</Button>}
             <Button icon={Upload} onClick={() => setDialog({ kind: 'import' })}>Import</Button>
             <Button icon={Download} onClick={() => setDialog({ kind: 'export' })}>Export</Button>
             <Button variant="primary" icon={Plus} onClick={() => setDialog({ kind: 'add' })}>New item</Button>
@@ -561,6 +564,16 @@ export default function Dashboard() {
         </Modal>
       )}
       {dialog?.kind === 'import' && <ImportDialog onClose={closeDialog} onImported={() => { closeDialog(); reload(); }} />}
+      {dialog?.kind === 'shareFolder' && filterTitle && (
+        <ShareFolderDialog
+          folderName={filterTitle}
+          // The whole folder, not just what the search box shows.
+          items={credentials.filter((c) => !c.deletedAt
+            && (!filterCategory || (c.categoryId ?? NONE) === filterCategory)
+            && (!filterClient || (c.clientId ?? NONE) === filterClient))}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'export' && <ExportDialog
           credentials={credentials}
           labels={(c) => ({ category: categoryName.get(c.categoryId ?? '') ?? '', client: clientName.get(c.clientId ?? '') ?? '' })}
