@@ -214,3 +214,18 @@ describe('title helpers', () => {
     expect(isGenericSheet('SourceCatch')).toBe(false);
   });
 });
+
+describe('import with recognized key formats', () => {
+  it('files a key under the right type and names it when the title is generic', async () => {
+    const { buildImportRecords } = await import('../importer');
+    const rows = [
+      { Title: 'secret key', Password: 'sk_live_' + 'aB3dE5gH7jK9mN1pQ2rS4tU6', Username: '' },
+      { Title: 'Instagram', Password: 'Croissant!Oven-2291', Username: 'brand' },
+    ];
+    const headers = ['Title', 'Username', 'Password'];
+    const [stripe, login] = buildImportRecords({ rows, headers, mapping: resolveMapping(headers, null), sheets: [null, null], sheetsAsClients: false });
+    expect(stripe).toMatchObject({ type: 'key', fields: { title: 'Stripe Secret key (live)', password: '', url: 'https://dashboard.stripe.com/apikeys' } });
+    expect(stripe.fields.secretKey).toMatch(/^sk_live_/);
+    expect(login).toMatchObject({ type: 'password', fields: { title: 'Instagram', url: 'https://www.instagram.com/' } });
+  });
+});

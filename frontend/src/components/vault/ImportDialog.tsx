@@ -12,9 +12,11 @@ import {
   prepareImport,
   runImport,
   splitTitle,
+  typeHintFromKey,
   typeHintFromTitle,
   unmappedHeaders,
 } from '../../lib/importer';
+import { identifyKey } from '../../lib/keyFormats';
 import { Modal } from '../Modal';
 import { Badge, Button, Notice, Select } from '../ui';
 
@@ -51,7 +53,8 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
     const pick = (row: Record<string, string>, f: MappingField) => (mapping[f] ? row[mapping[f]] ?? '' : '');
     const counts: Record<string, number> = {};
     for (const row of rows) {
-      const type = classifyRow(pick(row, 'typeColumn') || typeHintFromTitle(splitTitle(pick(row, 'titleColumn')).title), {
+      const detected = identifyKey(pick(row, 'passwordColumn')) ?? identifyKey(pick(row, 'apiKeyColumn')) ?? identifyKey(pick(row, 'secretKeyColumn'));
+      const type = classifyRow(pick(row, 'typeColumn') || typeHintFromTitle(splitTitle(pick(row, 'titleColumn')).title) || (detected ? typeHintFromKey(detected) : ''), {
         password: pick(row, 'passwordColumn'),
         apiKey: pick(row, 'apiKeyColumn'),
         secretKey: pick(row, 'secretKeyColumn'),

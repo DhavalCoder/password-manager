@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Shuffle } from 'lucide-react';
+import { Eye, EyeOff, ScanSearch, Shuffle } from 'lucide-react';
 import { usePasswordScore } from '../lib/strength';
+import { belongsInApiKeyField, describeKey, identifyKey } from '../lib/keyFormats';
 import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { PasswordGenerator } from './PasswordGenerator';
@@ -27,6 +28,22 @@ interface CredentialFormProps {
 }
 
 const NEW_OPTION = '__new__';
+
+/** "Detected: Razorpay Key ID (live)" under a secret field (format check runs on this device only). */
+function KeyHint({ value, action }: { value: string; action?: { label: string; run: () => void } }) {
+  const match = identifyKey(value);
+  if (!match) return null;
+  return (
+    <p className="m-0 mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400" role="status">
+      <ScanSearch size={13} className="text-secure-300" aria-hidden="true" />
+      Detected: <span className="font-medium text-slate-200">{describeKey(match)}</span>
+      {!match.secret && <span className="text-slate-500">· public identifier</span>}
+      {action && (
+        <button type="button" onClick={action.run} className="rounded px-1 font-medium text-secure-300 hover:bg-secure-400/10 cursor-pointer">{action.label}</button>
+      )}
+    </p>
+  );
+}
 
 /** Select for an encrypted category/client, with an inline "+ New…" option. */
 function TaxonomySelect({ id, label, items, value, onChange, newName, onNewName }: {
@@ -101,7 +118,26 @@ export function CredentialForm({ credential, categories = [], clients = [], team
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const set = (key: keyof CredentialFields) => (value: string) => setFields((f) => ({ ...f, [key]: value }));
+  // Typing a key in a recognized format fills an empty title / website (never overwrites).
+  const set = (key: keyof CredentialFields) => (value: string) => setFields((f) => {
+    const next = { ...f, [key]: value };
+    if (key === 'password' || key === 'apiKey' || key === 'secretKey') {
+      const match = identifyKey(value);
+      if (match && match.service !== 'Private key') {
+        if (!f.title.trim()) next.title = `${match.service} ${match.kind}${match.mode ? ` (${match.mode})` : ''}`;
+        if (!f.url.trim() && match.url) next.url = match.url;
+      }
+    }
+    return next;
+  });
+  /** Moves a key pasted into the password box to the field (and item type) it belongs in. */
+  const moveKeyFromPassword = () => {
+    const match = identifyKey(fields.password);
+    if (!match) return;
+    const asApi = belongsInApiKeyField(match);
+    setFields((f) => ({ ...f, password: '', ...(asApi ? { apiKey: f.apiKey || f.password } : { secretKey: f.secretKey || f.password }) }));
+    setType(asApi ? 'api_key' : 'key');
+  };
   const passwordScore = usePasswordScore(fields.password);
 
   const isKeyType = type === 'api_key' || type === 'key';
@@ -204,6 +240,7 @@ export function CredentialForm({ credential, categories = [], clients = [], team
             </button>
           </div>
           <SecretInput id="cf-password" value={fields.password} onChange={set('password')} placeholder="••••••••" />
+          <KeyHint value={fields.password} action={{ label: 'Move to key field', run: moveKeyFromPassword }} />
           {fields.password && (
             <div className="flex gap-1 mt-2" aria-label={`Strength ${passwordScore} of 4`}>
               {[0, 1, 2, 3].map((i) => (
@@ -220,10 +257,12 @@ export function CredentialForm({ credential, categories = [], clients = [], team
           <div>
             <label htmlFor="cf-apikey" className={labelClass}>API Key</label>
             <SecretInput id="cf-apikey" value={fields.apiKey} onChange={set('apiKey')} />
+            <KeyHint value={fields.apiKey} />
           </div>
           <div>
             <label htmlFor="cf-secret" className={labelClass}>Secret Key</label>
             <SecretInput id="cf-secret" value={fields.secretKey} onChange={set('secretKey')} />
+            <KeyHint value={fields.secretKey} />
           </div>
         </div>
       )}

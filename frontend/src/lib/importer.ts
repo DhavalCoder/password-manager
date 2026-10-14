@@ -8,6 +8,10 @@ import { supabase } from './supabase';
 import { getSmartColumnMapping } from './groqService';
 import { CredentialType, encryptCredentialFields } from './vault';
 import { ensureNamed, loadNamed } from './taxonomy';
+import { platformFromTitle, splitTitle, urlFromTitle } from './services';
+import { KeyMatch, belongsInApiKeyField, identifyKey } from './keyFormats';
+
+export { platformFromTitle, splitTitle, urlFromTitle };
 
 export type ImportRow = Record<string, string>;
 
@@ -340,59 +344,11 @@ const hostOf = (url: string) => {
 export const isGenericSheet = (name: string) =>
   /^(other|misc|miscellaneous|general|common|internal|shared|personal|tools?|platforms?|sheet\s*\d*)\b/i.test(name.trim());
 
-// Sign-in pages for platforms agencies use daily, keyed by normalized name.
-const KNOWN_SITES: Record<string, string> = {
-  instagram: 'https://www.instagram.com/', facebook: 'https://www.facebook.com/', metabusiness: 'https://business.facebook.com/',
-  metabusinesssuite: 'https://business.facebook.com/', businessmanager: 'https://business.facebook.com/', linkedin: 'https://www.linkedin.com/',
-  twitter: 'https://x.com/', x: 'https://x.com/', youtube: 'https://www.youtube.com/', pinterest: 'https://www.pinterest.com/',
-  threads: 'https://www.threads.net/', tiktok: 'https://www.tiktok.com/', snapchat: 'https://www.snapchat.com/', quora: 'https://www.quora.com/',
-  reddit: 'https://www.reddit.com/', medium: 'https://medium.com/', behance: 'https://www.behance.net/', dribbble: 'https://dribbble.com/',
-  gmail: 'https://mail.google.com/', google: 'https://accounts.google.com/', googleads: 'https://ads.google.com/', googleanalytics: 'https://analytics.google.com/',
-  searchconsole: 'https://search.google.com/search-console', googlesearchconsole: 'https://search.google.com/search-console',
-  googlemybusiness: 'https://business.google.com/', googlebusinessprofile: 'https://business.google.com/', tagmanager: 'https://tagmanager.google.com/',
-  googletagmanager: 'https://tagmanager.google.com/', wordpress: 'https://wordpress.com/', godaddy: 'https://sso.godaddy.com/',
-  hostinger: 'https://hpanel.hostinger.com/', namecheap: 'https://www.namecheap.com/myaccount/login/', cloudflare: 'https://dash.cloudflare.com/',
-  canva: 'https://www.canva.com/', figma: 'https://www.figma.com/', mailchimp: 'https://login.mailchimp.com/', hubspot: 'https://app.hubspot.com/',
-  shopify: 'https://accounts.shopify.com/', zoho: 'https://accounts.zoho.com/', outlook: 'https://outlook.office.com/', microsoft: 'https://login.microsoftonline.com/',
-  github: 'https://github.com/login', semrush: 'https://www.semrush.com/', ahrefs: 'https://app.ahrefs.com/', upwork: 'https://www.upwork.com/',
-  fiverr: 'https://www.fiverr.com/', justdial: 'https://www.justdial.com/', indiamart: 'https://seller.indiamart.com/', amazon: 'https://sellercentral.amazon.in/',
-  flipkart: 'https://seller.flipkart.com/', whatsappbusiness: 'https://business.whatsapp.com/', zoom: 'https://zoom.us/signin', slack: 'https://slack.com/signin',
-  notion: 'https://www.notion.so/login', trello: 'https://trello.com/login', asana: 'https://app.asana.com/', clickup: 'https://app.clickup.com/',
-  razorpay: 'https://dashboard.razorpay.com/', paypal: 'https://www.paypal.com/signin', stripe: 'https://dashboard.stripe.com/',
-  aws: 'https://console.aws.amazon.com/', amazonwebservices: 'https://console.aws.amazon.com/', supabase: 'https://supabase.com/dashboard',
-  firebase: 'https://console.firebase.google.com/', vercel: 'https://vercel.com/login', netlify: 'https://app.netlify.com/',
-  meta: 'https://business.facebook.com/', lusha: 'https://dashboard.lusha.com/', zohocampaigns: 'https://campaigns.zoho.com/',
-  zohomail: 'https://mail.zoho.com/', zohocrm: 'https://crm.zoho.com/', instantly: 'https://app.instantly.ai/', kickbox: 'https://app.kickbox.com/',
-  resellerclub: 'https://manage.resellerclub.com/', gupshup: 'https://www.gupshup.io/', spaceship: 'https://www.spaceship.com/',
-  sendernet: 'https://app.sender.net/', sender: 'https://app.sender.net/', imagekit: 'https://imagekit.io/dashboard',
-  openai: 'https://platform.openai.com/', chatgpt: 'https://chatgpt.com/', gemini: 'https://aistudio.google.com/', anthropic: 'https://console.anthropic.com/',
-  googleapi: 'https://console.cloud.google.com/', googlecloud: 'https://console.cloud.google.com/', groq: 'https://console.groq.com/',
-  twilio: 'https://console.twilio.com/', sendgrid: 'https://app.sendgrid.com/', brevo: 'https://app.brevo.com/', apollo: 'https://app.apollo.io/',
-};
-// Longest names first, so "zohocampaigns" wins over "zoho" and "googleads" over "google".
-const KNOWN_KEYS = Object.keys(KNOWN_SITES).sort((a, b) => b.length - a.length);
+/** Type hint for a value whose format was recognized ("rzp_live_…" -> API key). */
+export const typeHintFromKey = (k: KeyMatch) => (belongsInApiKeyField(k) ? 'API Key' : 'Secret Key');
 
-/** A sign-in link for a title that is a domain ("Quickemailverification.com") or starts with a well-known platform name. */
-export function urlFromTitle(title: string) {
-  const t = title.trim();
-  const domain = t.match(/^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(\/\S*)?$/i);
-  if (domain) return t.includes('://') ? t : `https://${domain[1].toLowerCase()}${domain[2] ?? '/'}`;
-  const n = norm(t);
-  const key = KNOWN_KEYS.find((k) => (k.length < 4 ? n === k : n.startsWith(k)));
-  return key ? KNOWN_SITES[key] : '';
-}
-
-/**
- * "Rate Calculator - https://rate.example.com/" -> title "Rate Calculator" + that URL.
- * Titles are also folded onto one line (cells sometimes hold line breaks).
- */
-export function splitTitle(raw: string) {
-  const oneLine = raw.replace(/\s+/g, ' ').trim();
-  const link = oneLine.match(/https?:\/\/\S+/i)?.[0] ?? '';
-  if (!link) return { title: oneLine, url: '' };
-  const title = oneLine.replace(link, '').replace(/[\s\-–—:|()]+$/, '').replace(/^[\s\-–—:|()]+/, '').trim();
-  return { title: title || hostOf(link) || oneLine, url: link };
-}
+/** Titles that only say what the value is ("secret key", "API key"), not whose it is. */
+const GENERIC_TITLE = /^(?:(?:api|secret|secreat|site|private|access|client|webhook|publishable|live|test)\s*)*(?:key|keys|token|secret|id)?$/i;
 
 /** Rows whose title says they hold a key ("Gemini Api Key", "site key") rather than a login password. */
 export function typeHintFromTitle(title: string) {
@@ -401,7 +357,8 @@ export function typeHintFromTitle(title: string) {
   return '';
 }
 
-export async function runImport(prepared: PreparedImport, user: User, vaultKey: CryptoKey, onProgress?: (msg: string) => void) {
+/** Turns prepared rows into vault items (type, client, category, fields). Pure: no network. */
+export function buildImportRecords(prepared: Pick<PreparedImport, 'rows' | 'mapping' | 'sheets' | 'headers' | 'sheetsAsClients'>) {
   const { rows, mapping, sheets, headers, sheetsAsClients } = prepared;
   const pick = (row: ImportRow, field: MappingField) => (mapping[field] ? row[mapping[field]] ?? '' : '');
   const extras = unmappedHeaders(headers, mapping);
@@ -413,13 +370,20 @@ export async function runImport(prepared: PreparedImport, user: User, vaultKey: 
     let secretKey = pick(row, 'secretKeyColumn');
     const username = pick(row, 'usernameColumn');
     const split = splitTitle(pick(row, 'titleColumn'));
-    const url = pick(row, 'urlColumn') || split.url || urlFromTitle(split.title);
+    // Recognized key formats ("rzp_live_…", "sk_live_…") tell us the service and
+    // the kind of key; checked here on the device, never sent anywhere.
+    const detected = identifyKey(password) ?? identifyKey(apiKey) ?? identifyKey(secretKey);
+    const url = pick(row, 'urlColumn') || split.url || urlFromTitle(split.title) || detected?.url || '';
     const notes = [
       pick(row, 'notesColumn'),
       pick(row, 'descriptionColumn'),
       ...extras.filter((h) => row[h]).map((h) => `${h}: ${row[h]}`),
     ].filter(Boolean).join('\n');
-    const type = classifyRow(pick(row, 'typeColumn') || typeHintFromTitle(split.title), { password, apiKey, secretKey, username, notes });
+    const hint = pick(row, 'typeColumn') || typeHintFromTitle(split.title) || (detected ? typeHintFromKey(detected) : '');
+    const type = classifyRow(hint, { password, apiKey, secretKey, username, notes });
+    const title = detected && GENERIC_TITLE.test(split.title)
+      ? `${detected.service} ${detected.kind}${detected.mode ? ` (${detected.mode})` : ''}`
+      : split.title;
     // Sheets often keep every secret in one "value" column; file it under the right field.
     if (password && type === 'api_key' && !apiKey) { apiKey = password; password = ''; }
     if (password && type === 'key' && !secretKey) { secretKey = password; password = ''; }
@@ -429,13 +393,19 @@ export async function runImport(prepared: PreparedImport, user: User, vaultKey: 
       category: (pick(row, 'categoryColumn') || (sheetsAsClients && genericTab(index) ? sheets[index]! : '')).slice(0, 80) || GROUPS[type],
       project: (pick(row, 'projectColumn') || (sheetsAsClients && !genericTab(index) ? sheets[index] ?? '' : '')).slice(0, 80),
       fields: {
-        title: split.title || hostOf(url) || username || 'Imported Record',
+        title: title || hostOf(url) || username || 'Imported Record',
         username, password, apiKey, secretKey, url, notes,
         phone: pick(row, 'phoneColumn'),
         totpSecret: pick(row, 'totpColumn'),
       },
     };
   });
+
+  return records;
+}
+
+export async function runImport(prepared: PreparedImport, user: User, vaultKey: CryptoKey, onProgress?: (msg: string) => void) {
+  const records = buildImportRecords(prepared);
 
   // Category and project/client names become encrypted categories and clients.
   onProgress?.('Creating categories and clients...');
