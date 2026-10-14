@@ -18,18 +18,13 @@ const manifest = JSON.parse(await readFile(path.join(dist, '.vite', 'manifest.js
 const landing = manifest['src/landing/entry-client.tsx'];
 if (!landing) throw new Error('Landing entry missing from Vite manifest.');
 
-// CSS and JS for the landing chunk and everything it statically imports.
-// Every JS file gets a modulepreload so the browser fetches them all at once
-// instead of discovering them one round-trip at a time (on a slow link each
-// round-trip costs seconds).
+// CSS for the landing chunk and everything it imports.
 const css = new Set();
-const js = new Set();
 const collect = (key, seen = new Set()) => {
   if (seen.has(key)) return;
   seen.add(key);
   const chunk = manifest[key];
   chunk?.css?.forEach((c) => css.add(c));
-  if (chunk?.file && key !== 'src/landing/entry-client.tsx') js.add(chunk.file);
   chunk?.imports?.forEach((k) => collect(k, seen));
 };
 collect('src/landing/entry-client.tsx');
@@ -60,7 +55,6 @@ const head = [
   fontFile ? `<link rel="preload" href="/assets/${fontFile}" as="font" type="font/woff2" crossorigin />` : '',
   ...[...css].map((href) => `<link rel="stylesheet" href="/${href}" />`),
   `<link rel="modulepreload" href="/${landing.file}" />`,
-  ...[...js].map((file) => `<link rel="modulepreload" href="/${file}" />`),
   // Signed-in users and app routes must not see a flash of the landing page.
   `<style>.vg-app #root>[data-prerendered]{display:none}</style>`,
   `<script>try{if(location.pathname!=="/"||Object.keys(localStorage).some(function(k){return k.indexOf("sb-")===0&&/-auth-token$/.test(k)}))document.documentElement.classList.add("vg-app")}catch(e){}</script>`,

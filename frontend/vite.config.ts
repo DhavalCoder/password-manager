@@ -22,15 +22,6 @@ export default defineConfig({
   build: {
     // Lets scripts/prerender.mjs find the landing chunk's CSS/JS.
     manifest: true,
-    rollupOptions: {
-      output: {
-        // One icons file instead of a ~200-byte chunk per icon: each extra
-        // file is another round-trip before the page can start.
-        manualChunks(id) {
-          if (id.includes('node_modules/lucide-react')) return 'icons';
-        },
-      },
-    },
   },
   resolve: {
     alias: {
