@@ -1,5 +1,6 @@
 import { lazy, useEffect, useRef, useState } from 'react';
 import { Optional } from './Optional';
+import { introLoaderActive, reportFilmProgress, supportsAvif } from './filmProgress';
 
 /**
  * Scroll-scrubbed film: a short video, pre-cut into still frames
@@ -7,12 +8,14 @@ import { Optional } from './Optional';
  * forwards and backwards. The section is sticky for ~3 screens; three short
  * captions tell the story on top.
  *
- * Progressive: the captions are plain prerendered HTML. Frames load only when
- * the section gets close, and if /film/manifest.json is missing (or the
- * visitor prefers reduced motion) the poster / gradient simply stays put.
+ * Progressive: the captions are plain prerendered HTML. On a first visit the
+ * frames download behind the intro loader (which shows their progress);
+ * otherwise only once the visitor interacts near the section. If
+ * /film/manifest.json is missing, or the visitor prefers reduced motion, the
+ * poster / gradient simply stays put.
  */
 
-interface FrameSet { count: number; width: number; height: number; path: string }
+interface FrameSet { count: number; width: number; height: number; path: string; fallback?: string }
 interface Manifest { desktop: FrameSet; mobile: FrameSet; poster: string }
 
 const STEPS = [
@@ -34,7 +37,7 @@ function FilmCta() {
 
 const INTERACTIONS = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
-const frameUrl = (set: FrameSet, i: number) => set.path.replace('%04d', String(i + 1).padStart(4, '0'));
+const frameUrl = (pattern: string, i: number) => pattern.replace('%04d', String(i + 1).padStart(4, '0'));
 
 export function ScrollFilm() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -109,50 +112,54 @@ export function ScrollFilm() {
 
     // Coarse-to-fine load order (every 8th frame, then 4th, 2nd, rest) so a
     // fast scroll always has something close to show.
-    // Phones and data-saver connections stop at every 2nd frame (half the
-    // bytes); the easing above hides the difference.
-    const loadFrames = (s: FrameSet, finest: number) => {
+    const loadFrames = (s: FrameSet, pattern: string) => {
       set = s;
       frames = new Array(s.count).fill(null);
       const order: number[] = [];
-      for (const stride of [8, 4, 2, 1].filter((n) => n >= finest)) for (let i = 0; i < s.count; i += stride) if (!order.includes(i)) order.push(i);
+      for (const stride of [8, 4, 2, 1]) for (let i = 0; i < s.count; i += stride) if (!order.includes(i)) order.push(i);
       let next = 0;
+      let loaded = 0;
+      reportFilmProgress({ loaded, total: s.count, done: false });
       const pump = () => {
         if (disposed || next >= order.length) return;
         const i = order[next++];
         const img = new Image();
         img.decoding = 'async';
         img.onload = img.onerror = () => {
+          loaded++;
+          reportFilmProgress({ loaded, total: s.count, done: loaded === s.count });
           if (i === 0) setLive(true);
           if (Math.abs(i - Math.round(shown * (s.count - 1))) <= 8) draw(true);
           pump();
         };
-        img.src = frameUrl(s, i);
+        img.src = frameUrl(pattern, i);
         frames[i] = img;
       };
-      for (let k = 0; k < 4; k++) pump(); // 4 parallel streams
+      for (let k = 0; k < 6; k++) pump(); // parallel streams
     };
+
+    const nothingToLoad = () => reportFilmProgress({ loaded: 0, total: 0, done: true });
 
     const start = async () => {
       try {
         const res = await fetch('/film/manifest.json', { cache: 'no-cache' });
-        if (!res.ok || disposed) return;
+        if (!res.ok || disposed) return nothingToLoad();
         const manifest = (await res.json()) as Manifest;
         setPoster(manifest.poster);
-        if (reduced) return;
-        const wide = window.matchMedia('(min-width: 768px)').matches;
-        const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-        const light = !wide || conn?.saveData || /2g|3g/.test(conn?.effectiveType ?? '');
-        loadFrames(wide ? manifest.desktop : manifest.mobile, light ? 2 : 1);
+        if (reduced) return nothingToLoad();
+        const s = window.matchMedia('(min-width: 768px)').matches ? manifest.desktop : manifest.mobile;
+        loadFrames(s, (await supportsAvif()) || !s.fallback ? s.path : s.fallback);
       } catch {
-        /* no film yet: captions + gradient only */
+        nothingToLoad(); // no film yet: captions + gradient only
       }
     };
 
-    // Fetch frames only once the visitor is interacting AND near the section,
-    // so the film never competes with the initial page load.
-    let near = false;
-    let interacted = false;
+    // First visit: download now, while the intro loader is up (it shows the
+    // progress). Otherwise fetch frames only once the visitor is interacting
+    // AND near the section, so the film never competes with the page load.
+    const eager = introLoaderActive();
+    let near = eager;
+    let interacted = eager;
     let started = false;
     const maybeStart = () => {
       if (started || !near || !interacted) return;
@@ -169,6 +176,11 @@ export function ScrollFilm() {
       if (entries.some((e) => e.isIntersecting)) { io.disconnect(); near = true; maybeStart(); }
     }, { rootMargin: '150% 0px' });
     io.observe(section);
+    // Eager (first visit): still let the page's own files finish first.
+    if (eager) {
+      if (document.readyState === 'complete') maybeStart();
+      else window.addEventListener('load', maybeStart, { once: true });
+    }
 
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
@@ -180,6 +192,7 @@ export function ScrollFilm() {
       io.disconnect();
       ro.disconnect();
       INTERACTIONS.forEach((e) => window.removeEventListener(e, onInteract));
+      window.removeEventListener('load', maybeStart);
       window.removeEventListener('scroll', schedule);
       cancelAnimationFrame(raf);
     };

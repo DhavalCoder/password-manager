@@ -3,9 +3,9 @@
 //
 // - Landing only: hidden for app routes / signed-in visitors (.vg-app) and
 //   after the first view in a browser session (.vg-intro-seen).
-// - src/landing/loader.ts dismisses it once fonts + the page have loaded
-//   (min ~0.9s so the animation completes, max ~2.5s).
-// - If JavaScript never runs, CSS fades it out by itself after 3s.
+// - src/landing/loader.ts dismisses it once the page AND the scroll film's
+//   frames have downloaded, showing real progress (min ~0.9s, max 10s).
+// - If JavaScript never runs, CSS fades it out by itself after 10.5s.
 // - The page is fully rendered underneath, so crawlers and screen readers get
 //   the real content; the loader is aria-hidden decoration.
 
@@ -13,7 +13,7 @@
 const SHIELD = 'M52 34c0 13-9.1 19.5-19.9 23.3a2.6 2.6 0 0 1-1.8 0C19.1 53.5 12 47 12 34V15.6a2.6 2.6 0 0 1 2.6-2.6c5.2 0 11.7-3.1 16.2-7.1a3 3 0 0 1 3.9 0c4.6 4 11 7.1 16.2 7.1a2.6 2.6 0 0 1 2.6 2.6z';
 
 export const loaderStyle = `<style id="vg-loader-style">
-#vg-loader{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:radial-gradient(60% 50% at 50% 42%,#1b1640 0%,#0B1120 70%);color:#C4B5FD;font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;transition:opacity .45s ease,visibility 0s .45s;animation:vg-l-auto .45s ease 3s forwards}
+#vg-loader{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:radial-gradient(60% 50% at 50% 42%,#1b1640 0%,#0B1120 70%);color:#C4B5FD;font-family:'Plus Jakarta Sans Variable',system-ui,sans-serif;transition:opacity .45s ease,visibility 0s .45s;animation:vg-l-auto .45s ease 10.5s forwards}
 .vg-app #vg-loader,.vg-intro-seen #vg-loader{display:none}
 .vg-loaded #vg-loader{opacity:0;visibility:hidden;pointer-events:none}
 #vg-loader .l-box{display:grid;justify-items:center;gap:18px}
@@ -28,6 +28,8 @@ export const loaderStyle = `<style id="vg-loader-style">
 #vg-loader .l-name{font-size:15px;font-weight:600;letter-spacing:.02em;color:#fff}
 #vg-loader .l-cap{font:500 10.5px/1 'JetBrains Mono Variable',ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:#8b85b8}
 #vg-loader .l-bar{width:132px;height:2px;border-radius:2px;background:rgb(196 181 253/.12);overflow:hidden}
+#vg-loader .l-pct{font:500 11px/1 'JetBrains Mono Variable',ui-monospace,monospace;letter-spacing:.14em;color:#8b85b8;min-height:11px;font-variant-numeric:tabular-nums}
+#vg-loader.l-live .l-bar i{animation:none;transition:transform .35s ease}
 #vg-loader .l-bar i{display:block;height:100%;width:100%;background:#A78BFA;transform-origin:left;transform:scaleX(.04);animation:vg-l-bar 1.8s cubic-bezier(.2,.7,.2,1) forwards}
 .vg-loaded #vg-loader .l-bar i{transform:scaleX(1);animation:none;transition:transform .25s ease}
 @keyframes vg-l-spin{to{transform:rotate(360deg)}}
@@ -56,4 +58,5 @@ export const loaderMarkup = `<div id="vg-loader" aria-hidden="true"><div class="
 <span class="l-name">VaultGuru</span>
 <span class="l-cap">Zero-knowledge · AES-256</span>
 <span class="l-bar"><i></i></span>
+<span class="l-pct"></span>
 </div></div>`;
