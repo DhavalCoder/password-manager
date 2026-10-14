@@ -8,8 +8,10 @@ import { supabase } from './supabase';
 import { getSmartColumnMapping } from './groqService';
 import { CredentialType, encryptCredentialFields } from './vault';
 import { ensureNamed, loadNamed } from './taxonomy';
-import { platformFromTitle, splitTitle, urlFromTitle } from './services';
+import { isGenericTitle, platformFromTitle, splitTitle, urlFromTitle } from './services';
 import { KeyMatch, belongsInApiKeyField, identifyKey } from './keyFormats';
+import { serviceOf } from './folders';
+import { serviceByName } from './serviceCatalog';
 
 export { platformFromTitle, splitTitle, urlFromTitle };
 
@@ -347,8 +349,6 @@ export const isGenericSheet = (name: string) =>
 /** Type hint for a value whose format was recognized ("rzp_live_…" -> API key). */
 export const typeHintFromKey = (k: KeyMatch) => (belongsInApiKeyField(k) ? 'API Key' : 'Secret Key');
 
-/** Titles that only say what the value is ("secret key", "API key"), not whose it is. */
-const GENERIC_TITLE = /^(?:(?:api|secret|secreat|site|private|access|client|webhook|publishable|live|test)\s*)*(?:key|keys|token|secret|id)?$/i;
 
 /** Rows whose title says they hold a key ("Gemini Api Key", "site key") rather than a login password. */
 export function typeHintFromTitle(title: string) {
@@ -381,7 +381,7 @@ export function buildImportRecords(prepared: Pick<PreparedImport, 'rows' | 'mapp
     ].filter(Boolean).join('\n');
     const hint = pick(row, 'typeColumn') || typeHintFromTitle(split.title) || (detected ? typeHintFromKey(detected) : '');
     const type = classifyRow(hint, { password, apiKey, secretKey, username, notes });
-    const title = detected && GENERIC_TITLE.test(split.title)
+    const title = detected && !detected.weak && (!split.title || isGenericTitle(split.title))
       ? `${detected.service} ${detected.kind}${detected.mode ? ` (${detected.mode})` : ''}`
       : split.title;
     // Sheets often keep every secret in one "value" column; file it under the right field.
@@ -401,7 +401,31 @@ export function buildImportRecords(prepared: Pick<PreparedImport, 'rows' | 'mapp
     };
   });
 
+  inheritCompanyFromRowAbove(records, sheets);
   return records;
+}
+
+/**
+ * In sheets, a company's details often sit on consecutive rows: "Razorpay",
+ * then "key id", "key secret". Rows whose title is only generic words, and that
+ * don't identify a company themselves, take the company from the row above.
+ */
+function inheritCompanyFromRowAbove(records: { fields: { title: string; url: string; password: string; apiKey: string; secretKey: string; notes: string } }[], sheets: (string | null)[]) {
+  let company: { name: string; url: string } | null = null;
+  records.forEach((r, i) => {
+    if (i > 0 && sheets[i] !== sheets[i - 1]) company = null; // new tab, new context
+    const own = serviceOf(r.fields);
+    if (own) {
+      company = { name: own, url: serviceByName(own)?.url || r.fields.url };
+      return;
+    }
+    if (company && isGenericTitle(r.fields.title)) {
+      r.fields.title = `${company.name} · ${r.fields.title}`;
+      if (!r.fields.url && company.url) r.fields.url = company.url;
+      return;
+    }
+    company = null; // a row about something else breaks the chain
+  });
 }
 
 export async function runImport(prepared: PreparedImport, user: User, vaultKey: CryptoKey, onProgress?: (msg: string) => void) {

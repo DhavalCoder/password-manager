@@ -2,8 +2,9 @@
 // are shown grouped by type (Dashboard) and summarized on folder cards
 // (Clients / Categories pages).
 import type { Credential, CredentialType } from './vault';
-import { identifyKey } from './keyFormats';
-import { platformFromTitle, splitTitle } from './services';
+import { KeyMatch, identifyKey } from './keyFormats';
+import { ServiceGroup, hostsIn, serviceByName, serviceFromHost } from './serviceCatalog';
+import { nameFromTitle, platformFromTitle, splitTitle } from './services';
 
 /** URL value for "items without a client / category". */
 export const NONE = 'none';
@@ -25,32 +26,51 @@ export function describeCounts(counts: TypeCounts) {
   return parts.length ? parts.join(' · ') : 'Empty';
 }
 
-// --- Collections: items grouped by the service they belong to -------------
+// --- Collections: items grouped by the company they belong to -------------
 
+type Identifiable = Pick<Credential, 'title' | 'url' | 'password' | 'apiKey' | 'secretKey'> & { notes?: string };
 
 const hostLabel = (url: string) => {
   try { return new URL(url.includes('://') ? url : `https://${url}`).hostname.replace(/^www\./, ''); } catch { return ''; }
 };
 
+// Format matches that name a technology, not a company.
+const NOT_A_COMPANY = new Set(['JWT', 'Private key', 'Public key', 'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'RabbitMQ', 'SQL Server']);
+
 /**
- * Which service an item belongs to: from its key's format first ("rzp_live_…"
- * is Razorpay), then the platform its title names, then its website.
+ * Which company an item belongs to, from every clue it has, strongest first:
+ * 1. a precise key format ("rzp_live_…" is Razorpay),
+ * 2. the company its title names ("Gemini Api Key", "razorpay test acc"),
+ * 3. a known host in its website, notes or a connection string,
+ * 4. a family-level format (any Google "AIza…" key) when nothing better exists,
+ * 5. otherwise its website's host name, or its own name ("Jpoint"), so
+ *    items about the same unknown thing still collect together.
  */
-export function serviceOf(c: Pick<Credential, 'title' | 'url' | 'password' | 'apiKey' | 'secretKey'>): string {
+export function serviceOf(c: Identifiable): string {
+  let weak: KeyMatch | null = null;
   for (const value of [c.apiKey, c.secretKey, c.password]) {
     const match = value ? identifyKey(value) : null;
-    if (match && match.service !== 'Private key') return match.service;
+    if (!match) continue;
+    if (!match.weak && !NOT_A_COMPANY.has(match.service)) return match.service;
+    weak ??= match;
   }
-  return platformFromTitle(splitTitle(c.title).title) || hostLabel(c.url) || '';
+  const fromTitle = platformFromTitle(splitTitle(c.title).title);
+  if (fromTitle) return fromTitle;
+  for (const host of hostsIn(`${c.url} ${c.notes ?? ''}`)) {
+    const svc = serviceFromHost(host);
+    if (svc) return svc.name;
+  }
+  if (weak && !NOT_A_COMPANY.has(weak.service)) return weak.service;
+  return hostLabel(c.url) || nameFromTitle(c.title);
 }
 
-/** Items grouped by service, biggest collections first; unknown services last as "Other". */
-export function groupByService<T extends Pick<Credential, 'title' | 'url' | 'password' | 'apiKey' | 'secretKey'>>(items: T[]) {
-  const groups = new Map<string, { name: string; items: T[] }>();
+/** Items grouped by company, biggest collections first; unrecognized ones last as "Other". */
+export function groupByService<T extends Identifiable>(items: T[]) {
+  const groups = new Map<string, { name: string; group: ServiceGroup | null; items: T[] }>();
   for (const item of items) {
     const name = serviceOf(item);
     const key = name.toLowerCase().replace(/[^a-z0-9]/g, '') || '~other';
-    if (!groups.has(key)) groups.set(key, { name: name || 'Other', items: [] });
+    if (!groups.has(key)) groups.set(key, { name: name || 'Other', group: serviceByName(name)?.group ?? null, items: [] });
     groups.get(key)!.items.push(item);
   }
   return [...groups.entries()]

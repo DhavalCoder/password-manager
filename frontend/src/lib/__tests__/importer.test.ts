@@ -193,7 +193,7 @@ describe('title helpers', () => {
     expect(urlFromTitle('razorpay test acc')).toBe('https://dashboard.razorpay.com/');
     expect(urlFromTitle('Zoho Campaigns')).toBe('https://campaigns.zoho.com/');
     expect(urlFromTitle('Xerox printer')).toBe(''); // short keys like "x" only match exactly
-    expect(urlFromTitle('wp-admin')).toBe('');
+    expect(urlFromTitle('wp-admin')).toBe(''); // WordPress, but self-hosted: no single sign-in page
   });
 
   it('splits a link out of the title', () => {
@@ -227,5 +227,30 @@ describe('import with recognized key formats', () => {
     expect(stripe).toMatchObject({ type: 'key', fields: { title: 'Stripe Secret key (live)', password: '', url: 'https://dashboard.stripe.com/apikeys' } });
     expect(stripe.fields.secretKey).toMatch(/^sk_live_/);
     expect(login).toMatchObject({ type: 'password', fields: { title: 'Instagram', url: 'https://www.instagram.com/' } });
+  });
+});
+
+describe('rows that only say what they hold', () => {
+  it('take the company from the row above, within the same tab', async () => {
+    const { buildImportRecords } = await import('../importer');
+    const rows = [
+      { Title: 'Razorpay', Username: 'ops@x.test', Password: 'dummy-1' },
+      { Title: 'key id', Username: '', Password: 'rzp_live_' + 'aB3dE5gH7jK9mN' },
+      { Title: 'key secret', Username: '', Password: 'aB3dE5gH7jK9mN1pQ2rS4tU6' },
+      { Title: 'Rate Calculator', Username: 'admin', Password: 'dummy-2' },
+      { Title: 'db pass', Username: '', Password: 'dummy-3' },
+      { Title: 'secret key', Username: '', Password: 'dummy-4' },
+    ];
+    const headers = ['Title', 'Username', 'Password'];
+    const r = buildImportRecords({ rows, headers, mapping: resolveMapping(headers, null), sheets: ['A', 'A', 'A', 'A', 'A', 'B'], sheetsAsClients: false });
+    expect(r.map((x) => x.fields.title)).toEqual([
+      'Razorpay',
+      'Razorpay Key ID (live)', // its own format says so
+      'Razorpay · key secret', // inherited
+      'Rate Calculator',
+      'Rate Calculator · db pass', // named row above: same context
+      'secret key', // new tab: no context
+    ]);
+    expect(r[2].fields.url).toBe('https://dashboard.razorpay.com/');
   });
 });

@@ -220,7 +220,7 @@ export default function Dashboard() {
         id: `svc-${g.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
         label: g.name,
         icon: (g.name === 'Other' ? Layers : Boxes) as LucideIcon,
-        detail: describeCounts(countsOf(g.items)),
+        detail: [g.group, describeCounts(countsOf(g.items))].filter(Boolean).join(' · '),
         items: g.items,
       }));
     }
