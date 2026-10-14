@@ -20,10 +20,11 @@ export default function SignUp() {
   const [loading, setLoading] = useState(false);
   const [checkEmail, setCheckEmail] = useState(false);
   const { isAuthenticated } = useAuth();
+  // Hooks run on every render, before any early return.
+  const score = usePasswordScore(password);
 
   if (isAuthenticated) return <Navigate to="/" replace />;
 
-  const score = usePasswordScore(password);
   const mismatch = confirmPassword.length > 0 && confirmPassword !== password;
 
   const handleGoogleSignup = async () => {
