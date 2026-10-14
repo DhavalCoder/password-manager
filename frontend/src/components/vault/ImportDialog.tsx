@@ -11,6 +11,8 @@ import {
   classifyRow,
   prepareImport,
   runImport,
+  splitTitle,
+  typeHintFromTitle,
   unmappedHeaders,
 } from '../../lib/importer';
 import { Modal } from '../Modal';
@@ -49,7 +51,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
     const pick = (row: Record<string, string>, f: MappingField) => (mapping[f] ? row[mapping[f]] ?? '' : '');
     const counts: Record<string, number> = {};
     for (const row of rows) {
-      const type = classifyRow(pick(row, 'typeColumn'), {
+      const type = classifyRow(pick(row, 'typeColumn') || typeHintFromTitle(splitTitle(pick(row, 'titleColumn')).title), {
         password: pick(row, 'passwordColumn'),
         apiKey: pick(row, 'apiKeyColumn'),
         secretKey: pick(row, 'secretKeyColumn'),

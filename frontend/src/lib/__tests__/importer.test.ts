@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../supabase', () => ({ supabase: {}, logActivity: vi.fn() }));
 vi.mock('../groqService', () => ({ getSmartColumnMapping: vi.fn() }));
 
-const { classifyRow, resolveMapping, checkMappingAgainstValues, unmappedHeaders, prepareImport } = await import('../importer');
+const { classifyRow, resolveMapping, checkMappingAgainstValues, unmappedHeaders, prepareImport, urlFromTitle, splitTitle, typeHintFromTitle, isGenericSheet } = await import('../importer');
 const { getSmartColumnMapping } = await import('../groqService');
 const XLSX = await import('xlsx');
 
@@ -141,5 +141,76 @@ describe('prepareImport with an agency workbook', () => {
     expect(prepared.sheets).toEqual(['Bluebird', 'Bluebird', 'Bluebird', 'Bluebird', 'Northwind']);
     expect(prepared.sheetsAsClients).toBe(true);
     expect(unmappedHeaders(prepared.headers, prepared.mapping)).toEqual(['Authentication']);
+  });
+});
+
+describe('workbooks whose tabs name columns differently', () => {
+  // Like a real company sheet: each tab has its own header wording and a merged title row.
+  function workbook() {
+    const wb = XLSX.utils.book_new();
+    const tab = (rows: string[][], mergeTitle = true) => {
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      if (mergeTitle) ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }];
+      return ws;
+    };
+    XLSX.utils.book_append_sheet(wb, tab([
+      ['SOURCECATCH', '', '', ''],
+      ['Social Accounts', 'UserName', 'Password', 'Verification'],
+      ['Instagram', 'brand_main', 'dummy-1', 'OTP on office phone'],
+    ]), 'SourceCatch');
+    XLSX.utils.book_append_sheet(wb, tab([
+      ['Other Platforms', '', '', ''],
+      ['Platform', 'Username', 'Password', 'Authentication'],
+      ['Quickemailverification.com', 'ops@x.test', '', 'Email Verify'],
+      ['Rate Calculator - https://rate.x.test/', 'admin', 'dummy-2', ''],
+      ['Gemini Api Key', '', 'dummy-key', ''],
+    ]), 'Other Platforms');
+    XLSX.utils.book_append_sheet(wb, tab([
+      ['Rimacle', '', '', ''],
+      ['Platforms', 'Username', 'Password', 'Updated At'],
+      ['razorpay test acc', 'r@x.test', 'dummy-3', '12 Oct 2026'],
+    ]), 'Rimacle');
+    return new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], 'company.xlsx');
+  }
+
+  it('maps every tab onto one set of columns, and never mistakes a merged title for headers', async () => {
+    vi.mocked(getSmartColumnMapping).mockResolvedValue(null);
+    const p = await prepareImport(workbook());
+    expect(p.rows).toHaveLength(5);
+    const { titleColumn: t, usernameColumn: u, passwordColumn: pw } = p.mapping;
+    expect(p.rows.map((r) => r[t])).toEqual(['Instagram', 'Quickemailverification.com', 'Rate Calculator - https://rate.x.test/', 'Gemini Api Key', 'razorpay test acc']);
+    expect(p.rows[1][u]).toBe('ops@x.test'); // "Username" on one tab, "UserName" on another
+    expect(p.rows[4][pw]).toBe('dummy-3');
+    expect(unmappedHeaders(p.headers, p.mapping).sort()).toEqual(['Authentication', 'Updated At', 'Verification']);
+    expect(p.sheetsAsClients).toBe(true);
+  });
+});
+
+describe('title helpers', () => {
+  it('finds sign-in links from domains and platform names', () => {
+    expect(urlFromTitle('Quickemailverification.com')).toBe('https://quickemailverification.com/');
+    expect(urlFromTitle('Instagram')).toBe('https://www.instagram.com/');
+    expect(urlFromTitle('razorpay test acc')).toBe('https://dashboard.razorpay.com/');
+    expect(urlFromTitle('Zoho Campaigns')).toBe('https://campaigns.zoho.com/');
+    expect(urlFromTitle('Xerox printer')).toBe(''); // short keys like "x" only match exactly
+    expect(urlFromTitle('wp-admin')).toBe('');
+  });
+
+  it('splits a link out of the title', () => {
+    expect(splitTitle('Rate Calculator - https://rate.x.test/')).toEqual({ title: 'Rate Calculator', url: 'https://rate.x.test/' });
+    expect(splitTitle(['skerp nocodb -', 'https://erp.x.test:8443/'].join(String.fromCharCode(13, 10)))).toEqual({ title: 'skerp nocodb', url: 'https://erp.x.test:8443/' });
+    expect(splitTitle('  Plain   title ')).toEqual({ title: 'Plain title', url: '' });
+  });
+
+  it('files key-like rows as keys', () => {
+    expect(classifyRow(typeHintFromTitle('Gemini Api Key'), { ...empty, password: 'k' })).toBe('api_key');
+    expect(classifyRow(typeHintFromTitle('secreat key'), { ...empty, password: 'k' })).toBe('key');
+    expect(classifyRow(typeHintFromTitle('Instagram'), { ...empty, password: 'p', username: 'u' })).toBe('password');
+  });
+
+  it('treats generic tabs as categories, not clients', () => {
+    expect(isGenericSheet('Other Platforms')).toBe(true);
+    expect(isGenericSheet('Sheet1')).toBe(true);
+    expect(isGenericSheet('SourceCatch')).toBe(false);
   });
 });
