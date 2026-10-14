@@ -15,7 +15,8 @@ if (isLandingPath && !hasSession) {
   if (window.location.pathname === '/welcome') window.history.replaceState(null, '', '/');
   import('./landing/entry-client').then(({ mountLanding }) => mountLanding(root));
 } else {
-  // Drop any prerendered landing markup before the app takes over.
+  // Drop any prerendered landing markup (and the intro loader) before the app takes over.
   root.replaceChildren();
+  document.getElementById('vg-loader')?.remove();
   import('./app-entry');
 }

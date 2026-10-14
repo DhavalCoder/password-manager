@@ -5,6 +5,8 @@ import { readFile, writeFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { loaderGate, loaderMarkup, loaderStyle } from './loader.mjs';
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
 
@@ -56,6 +58,9 @@ const head = [
   // Signed-in users and app routes must not see a flash of the landing page.
   `<style>.vg-app #root>[data-prerendered]{display:none}</style>`,
   `<script>try{if(location.pathname!=="/"||Object.keys(localStorage).some(function(k){return k.indexOf("sb-")===0&&/-auth-token$/.test(k)}))document.documentElement.classList.add("vg-app")}catch(e){}</script>`,
+  // Intro loader (scripts/loader.mjs): inline so it paints with the first frame.
+  loaderStyle,
+  loaderGate,
   jsonLd({
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -78,6 +83,8 @@ let html = await readFile(indexPath, 'utf8');
 html = html.replace(/<title>[\s\S]*?<\/title>/, '');
 html = html.replace('</head>', `    ${head}\n  </head>`);
 // Wrap so the "vg-app" rule can hide it; hydration targets the inner tree.
+html = html.replace(/<body>/, `<body>
+    ${loaderMarkup}`);
 html = html.replace('<div id="root"></div>', `<div id="root"><div data-prerendered style="display:contents">${render()}</div></div>`);
 await writeFile(indexPath, html);
 console.log(`Prerendered landing page into dist/index.html (${css.size} stylesheet(s), font preload: ${fontFile ? 'yes' : 'no'}).`);
