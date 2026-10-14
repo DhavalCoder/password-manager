@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { loadCredentials } from '../lib/vault';
-import zxcvbn from 'zxcvbn';
+import { loadZxcvbn } from '../lib/strength';
 import { ShieldAlert, ShieldCheck, AlertTriangle, Key, RefreshCw } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, Notice, PageHeader } from '../components/ui';
 
@@ -35,6 +35,7 @@ export default function Security() {
       const { credentials } = await loadCredentials(user.id, vaultKey);
       // Only items that actually have a password are scored.
       const withPasswords = credentials.filter((c) => !c.deletedAt && !c.decryptError && c.password);
+      const zxcvbn = await loadZxcvbn();
       const reuseCounts = new Map<string, number>();
       for (const c of withPasswords) reuseCounts.set(c.password, (reuseCounts.get(c.password) || 0) + 1);
 

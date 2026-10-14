@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { MailCheck } from 'lucide-react';
-import zxcvbn from 'zxcvbn';
+import { usePasswordScore } from '../lib/strength';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { AuthShell, GoogleButton } from '../components/AuthShell';
@@ -23,7 +23,7 @@ export default function SignUp() {
 
   if (isAuthenticated) return <Navigate to="/" replace />;
 
-  const score = password ? zxcvbn(password.slice(0, 100)).score : 0;
+  const score = usePasswordScore(password);
   const mismatch = confirmPassword.length > 0 && confirmPassword !== password;
 
   const handleGoogleSignup = async () => {

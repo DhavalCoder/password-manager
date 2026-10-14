@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { changeMasterPassword, WrongMasterPasswordError } from '../lib/vault';
-import zxcvbn from 'zxcvbn';
+import { passwordScore } from '../lib/strength';
 import { Shield, Key, CheckCircle, Smartphone, MessageSquare, Settings as SettingsIcon } from 'lucide-react';
 import { Button, Card, Field, PageHeader, PasswordInput, Select, TextArea, TextInput } from '../components/ui';
 import toast from 'react-hot-toast';
@@ -45,7 +45,7 @@ export default function Settings() {
       toast.error("New passwords do not match.");
       return;
     }
-    if (newPwd.length < 10 || zxcvbn(newPwd).score < 2) {
+    if (newPwd.length < 10 || (await passwordScore(newPwd)) < 2) {
       toast.error("Choose a stronger master password (at least 10 characters, hard to guess).");
       return;
     }

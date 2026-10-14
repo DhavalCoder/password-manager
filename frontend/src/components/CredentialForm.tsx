@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Shuffle } from 'lucide-react';
-import zxcvbn from 'zxcvbn';
+import { usePasswordScore } from '../lib/strength';
 import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { PasswordGenerator } from './PasswordGenerator';
@@ -100,7 +100,7 @@ export function CredentialForm({ credential, categories = [], clients = [], team
   const [isLoading, setIsLoading] = useState(false);
 
   const set = (key: keyof CredentialFields) => (value: string) => setFields((f) => ({ ...f, [key]: value }));
-  const passwordScore = fields.password ? zxcvbn(fields.password.slice(0, 100)).score : 0;
+  const passwordScore = usePasswordScore(fields.password);
 
   const isKeyType = type === 'api_key' || type === 'key';
   const showPassword = type === 'password' || !!fields.password;

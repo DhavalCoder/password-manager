@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { KeyRound, LockKeyhole } from 'lucide-react';
-import zxcvbn from 'zxcvbn';
+import { usePasswordScore } from '../lib/strength';
 import { useAuth } from '../context/AuthContext';
 import { WrongMasterPasswordError } from '../lib/vault';
 import { Button, Card, Field, Notice, PasswordInput, Spinner } from './ui';
@@ -77,7 +77,7 @@ function CreateVaultForm() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const score = password ? zxcvbn(password.slice(0, 100)).score : 0;
+  const score = usePasswordScore(password);
   const tooShort = password.length < MIN_MASTER_LENGTH;
   const mismatch = confirm.length > 0 && confirm !== password;
 
