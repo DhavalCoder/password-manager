@@ -11,7 +11,7 @@ export type ServiceGroup =
   | 'Payments' | 'Cloud & hosting' | 'Domains & DNS' | 'AI' | 'Developer tools' | 'Databases'
   | 'Email & SMS' | 'Messaging' | 'Social & ads' | 'Marketing & CRM' | 'E-commerce' | 'Productivity'
   | 'Design' | 'Analytics & SEO' | 'Auth & identity' | 'Maps & location' | 'Logistics' | 'Finance & accounting'
-  | 'Storage & media' | 'Microsoft' | 'Google' | 'Other';
+  | 'Storage & media' | 'Websites & CMS' | 'Microsoft' | 'Google' | 'Other';
 
 export interface Service {
   name: string;
@@ -274,10 +274,10 @@ export const SERVICES: Service[] = [
   // E-commerce
   s('Shopify', 'E-commerce', 'https://accounts.shopify.com/', ['shopify'], ['shopify.com', 'myshopify.com']),
   s('WooCommerce', 'E-commerce', '', ['woocommerce', 'woo'], ['woocommerce.com']),
-  s('WordPress', 'E-commerce', '', ['wordpress', 'wp', 'wpadmin', 'wplogin', 'jetpack'], ['wordpress.com', 'wordpress.org']),
-  s('Wix', 'E-commerce', 'https://users.wix.com/signin', ['wix'], ['wix.com', 'wixsite.com']),
-  s('Squarespace', 'E-commerce', 'https://account.squarespace.com/', ['squarespace'], ['squarespace.com']),
-  s('Webflow', 'E-commerce', 'https://webflow.com/login', ['webflow'], ['webflow.com', 'webflow.io']),
+  s('WordPress', 'Websites & CMS', '', ['wordpress', 'wp', 'wpadmin', 'wplogin', 'jetpack'], ['wordpress.com', 'wordpress.org']),
+  s('Wix', 'Websites & CMS', 'https://users.wix.com/signin', ['wix'], ['wix.com', 'wixsite.com']),
+  s('Squarespace', 'Websites & CMS', 'https://account.squarespace.com/', ['squarespace'], ['squarespace.com']),
+  s('Webflow', 'Websites & CMS', 'https://webflow.com/login', ['webflow'], ['webflow.com', 'webflow.io']),
   s('Magento', 'E-commerce', '', ['magento', 'adobecommerce'], ['magento.com']),
   s('BigCommerce', 'E-commerce', 'https://login.bigcommerce.com/', ['bigcommerce'], ['bigcommerce.com']),
   s('Amazon Seller Central', 'E-commerce', 'https://sellercentral.amazon.in/', ['amazon', 'sellercentral', 'amazonseller'], ['sellercentral.amazon.in', 'sellercentral.amazon.com']),
@@ -289,7 +289,7 @@ export const SERVICES: Service[] = [
   s('eBay', 'E-commerce', 'https://www.ebay.com/', ['ebay'], ['ebay.com']),
   s('Gumroad', 'E-commerce', 'https://app.gumroad.com/', ['gumroad'], ['gumroad.com']),
   s('Envato', 'E-commerce', 'https://account.envato.com/', ['envato', 'themeforest', 'codecanyon'], ['envato.com', 'themeforest.net', 'codecanyon.net']),
-  s('ListingPro', 'E-commerce', 'https://listingprowp.com/', ['listingpro'], ['listingprowp.com']),
+  s('ListingPro', 'Websites & CMS', 'https://listingprowp.com/', ['listingpro'], ['listingprowp.com']),
 
   // Productivity
   s('Notion', 'Productivity', 'https://www.notion.so/login', ['notion'], ['notion.so', 'notion.com']),
@@ -374,7 +374,7 @@ export const SERVICES: Service[] = [
   s('Contentful', 'Storage & media', 'https://app.contentful.com/', ['contentful'], ['contentful.com']),
   s('Sanity', 'Storage & media', 'https://www.sanity.io/manage', ['sanity'], ['sanity.io']),
   s('Strapi', 'Storage & media', '', ['strapi'], ['strapi.io']),
-  s('Ghost', 'Storage & media', 'https://ghost.org/', [], ['ghost.io', 'ghost.org']),
+  s('Ghost', 'Websites & CMS', 'https://ghost.org/', [], ['ghost.io', 'ghost.org']),
 
   // Microsoft & Google accounts
   s('Microsoft 365', 'Microsoft', 'https://login.microsoftonline.com/', ['microsoft', 'microsoft365', 'office365', 'o365', 'outlook', 'hotmail', 'msteams', 'sharepoint', 'onedrive', 'entra'], ['microsoft.com', 'office.com', 'outlook.com', 'microsoftonline.com', 'live.com', 'sharepoint.com']),

@@ -22,3 +22,16 @@ export const getSmartColumnMapping = async (csvHeaders: string[]) => {
     throw err;
   }
 };
+
+export type AiService = { company: string; category: string };
+
+/**
+ * Sorts platform names the catalog doesn't know ("Mailbite.io", "capnel") into
+ * a company + category. Sends the names only, never usernames, passwords or keys.
+ */
+export async function sortUnknownNames(names: string[]): Promise<Record<string, AiService>> {
+  if (!names.length) return {};
+  const { data, error } = await supabase.functions.invoke('ai-map-columns', { body: { names } });
+  if (error) throw new Error('AI sorting is unavailable');
+  return (data?.services ?? {}) as Record<string, AiService>;
+}

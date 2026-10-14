@@ -1,8 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 
-// Maps spreadsheet header NAMES to VaultGuru fields using Groq.
-// Credential values never reach this function: the browser sends headers only.
+// Two jobs, both on NAMES only (credential values never reach this function):
+// 1. { headers } -> maps spreadsheet header names to VaultGuru fields.
+// 2. { names }   -> sorts platform names the app's catalog doesn't know
+//    ("Mailbite.io", "capnel") into a company + category.
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -32,7 +34,47 @@ const FALLBACK_MODEL = 'llama-3.3-70b-versatile';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
-async function askGroq(apiKey: string, model: string, headers: string[]) {
+// Must match ServiceGroup in frontend/src/lib/serviceCatalog.ts.
+const GROUPS = [
+  'Payments', 'Cloud & hosting', 'Domains & DNS', 'AI', 'Developer tools', 'Databases',
+  'Email & SMS', 'Messaging', 'Social & ads', 'Marketing & CRM', 'E-commerce', 'Productivity',
+  'Design', 'Analytics & SEO', 'Auth & identity', 'Maps & location', 'Logistics', 'Finance & accounting',
+  'Storage & media', 'Websites & CMS', 'Microsoft', 'Google', 'Other',
+];
+
+async function chat(apiKey: string, model: string, system: string, prompt: string, maxTokens: number) {
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      max_completion_tokens: maxTokens,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Groq request failed for ${model} (HTTP ${response.status}): ${(await response.text()).slice(0, 300)}`);
+  }
+  const result = await response.json();
+  const content: string = result?.choices?.[0]?.message?.content ?? '';
+  const match = content.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error(`Model ${model} returned no JSON`);
+  return JSON.parse(match[0]) as Record<string, unknown>;
+}
+
+function askGroqNames(apiKey: string, model: string, names: string[]) {
+  const prompt = `These are names of accounts/platforms from a company's password sheet: ${JSON.stringify(names)}
+
+For each name, identify the product or company it refers to (fix typos: "capnel" is cPanel; strip suffixes: "Mailbite.io" is Mailbite) and pick its category from exactly this list: ${JSON.stringify(GROUPS)}.
+If a name is an internal project or you are not sure what it is, use the name itself as company and "Other" as category. Never invent products.
+
+Respond with a JSON object: { "<name exactly as given>": { "company": "...", "category": "..." }, ... } covering every name.`;
+  return chat(apiKey, model, 'You classify software products and online services. Output only a JSON object.', prompt, 2000);
+}
+
+function askGroq(apiKey: string, model: string, headers: string[]) {
   const fieldList = Object.entries(FIELDS).map(([k, d]) => `- ${k}: ${d}`).join('\n');
   const prompt = `Spreadsheet headers: ${JSON.stringify(headers)}
 
@@ -45,29 +87,7 @@ Rules:
 - A generic "secret"/"value" column that holds the main credential is passwordColumn.
 
 Respond with a JSON object containing exactly these keys: ${Object.keys(FIELDS).join(', ')}.`;
-
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      temperature: 0,
-      max_completion_tokens: 800,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: 'You map spreadsheet columns to a schema. Output only a JSON object.' },
-        { role: 'user', content: prompt },
-      ],
-    }),
-  });
-  if (!response.ok) {
-    throw new Error(`Groq request failed for ${model} (HTTP ${response.status}): ${(await response.text()).slice(0, 300)}`);
-  }
-  const result = await response.json();
-  const content: string = result?.choices?.[0]?.message?.content ?? '';
-  const match = content.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error(`Model ${model} returned no JSON`);
-  return JSON.parse(match[0]) as Record<string, unknown>;
+  return chat(apiKey, model, 'You map spreadsheet columns to a schema. Output only a JSON object.', prompt, 800);
 }
 
 serve(async (req) => {
@@ -84,8 +104,35 @@ serve(async (req) => {
     const { data: { user }, error: authError } = await createClient(supabaseUrl, authKey).auth.getUser(accessToken);
     if (authError || !user) return json({ error: 'Unauthorized' }, 401);
 
-    // 2. Validate input: header names only.
     const body = await req.json().catch(() => null);
+    const groqApiKey = Deno.env.get('GROQ_API_KEY');
+    if (!groqApiKey) return json({ error: 'Server configuration error (GROQ_API_KEY not set)' }, 500);
+    const models = [...new Set([Deno.env.get('GROQ_MODEL'), FALLBACK_MODEL].filter(Boolean) as string[])];
+
+    // Job 2: sort unknown platform names into company + category.
+    if (Array.isArray(body?.names)) {
+      const names: unknown[] = body.names;
+      if (names.length === 0 || names.length > 200 || names.some((n) => typeof n !== 'string' || !n.trim() || n.length > 60)) {
+        return json({ error: 'Invalid payload: expected { names: string[] } (1-200 names, max 60 chars each)' }, 400);
+      }
+      let raw: Record<string, unknown> | null = null;
+      for (const model of models) {
+        try { raw = await askGroqNames(groqApiKey, model, names as string[]); break; } catch (err) {
+          console.error(err instanceof Error ? err.message : String(err));
+        }
+      }
+      if (!raw) return json({ error: 'AI sorting is temporarily unavailable' }, 502);
+      const services: Record<string, { company: string; category: string }> = {};
+      for (const name of names as string[]) {
+        const v = raw[name] as { company?: unknown; category?: unknown } | undefined;
+        const company = typeof v?.company === 'string' ? v.company.trim().slice(0, 60) : '';
+        const category = typeof v?.category === 'string' && GROUPS.includes(v.category) ? v.category : 'Other';
+        if (company) services[name] = { company, category };
+      }
+      return json({ services });
+    }
+
+    // Job 1: validate input: header names only.
     const headers = body?.headers;
     if (
       !Array.isArray(headers) || headers.length === 0 || headers.length > 100 ||
@@ -94,11 +141,7 @@ serve(async (req) => {
       return json({ error: 'Invalid payload: expected { headers: string[] } (1-100 headers, max 128 chars each)' }, 400);
     }
 
-    const groqApiKey = Deno.env.get('GROQ_API_KEY');
-    if (!groqApiKey) return json({ error: 'Server configuration error (GROQ_API_KEY not set)' }, 500);
-
-    // 3. Ask the configured model, falling back to a production model.
-    const models = [...new Set([Deno.env.get('GROQ_MODEL'), FALLBACK_MODEL].filter(Boolean) as string[])];
+    // Ask the configured model, falling back to a production model.
     let raw: Record<string, unknown> | null = null;
     let lastError = '';
     for (const model of models) {

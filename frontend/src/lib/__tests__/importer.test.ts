@@ -224,7 +224,7 @@ describe('import with recognized key formats', () => {
     ];
     const headers = ['Title', 'Username', 'Password'];
     const [stripe, login] = buildImportRecords({ rows, headers, mapping: resolveMapping(headers, null), sheets: [null, null], sheetsAsClients: false });
-    expect(stripe).toMatchObject({ type: 'key', fields: { title: 'Stripe Secret key (live)', password: '', url: 'https://dashboard.stripe.com/apikeys' } });
+    expect(stripe).toMatchObject({ type: 'key', fields: { title: 'Stripe · secret key', password: '', url: 'https://dashboard.stripe.com/apikeys' } });
     expect(stripe.fields.secretKey).toMatch(/^sk_live_/);
     expect(login).toMatchObject({ type: 'password', fields: { title: 'Instagram', url: 'https://www.instagram.com/' } });
   });
@@ -245,12 +245,115 @@ describe('rows that only say what they hold', () => {
     const r = buildImportRecords({ rows, headers, mapping: resolveMapping(headers, null), sheets: ['A', 'A', 'A', 'A', 'A', 'B'], sheetsAsClients: false });
     expect(r.map((x) => x.fields.title)).toEqual([
       'Razorpay',
-      'Razorpay Key ID (live)', // its own format says so
+      'Razorpay · key id', // its own format names the company; the sheet's wording stays
       'Razorpay · key secret', // inherited
       'Rate Calculator',
       'Rate Calculator · db pass', // named row above: same context
       'secret key', // new tab: no context
     ]);
     expect(r[2].fields.url).toBe('https://dashboard.razorpay.com/');
+  });
+});
+
+describe('sheets with only Username / Password columns', () => {
+  const headers = ['Title', 'Username', 'Password'];
+  const build = async (rows: Record<string, string>[], sheets: (string | null)[] = rows.map(() => null), sheetsAsClients = false) => {
+    const { buildImportRecords } = await import('../importer');
+    return buildImportRecords({ rows, headers, mapping: resolveMapping(headers, null), sheets, sheetsAsClients });
+  };
+
+  it('moves key pairs out of Username / Password into API key / Secret key', async () => {
+    const [rzp, gemini, site, secret, login] = await build([
+      { Title: 'razorpay', Username: 'rzp_live_' + 'aB3dE5gH7jK9mN', Password: 'aB3dE5gH7jK9mN1pQ2rS4tU6' },
+      { Title: 'Gemini Api Key', Username: 'AIza' + 'aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zaB3dE5g', Password: '' },
+      { Title: 'site key', Username: '6L' + 'aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zaB3dE5g', Password: '' },
+      { Title: 'secreat key', Username: '6L' + 'zY0xW8vU6tS4rQ2pN1mK9jH7gE5dB3aaB3dE5g', Password: '' },
+      { Title: 'Instagram', Username: 'brand_page', Password: 'Croissant!Oven-2291' },
+    ]);
+    expect(rzp).toMatchObject({ type: 'api_key', category: 'Payments', fields: { username: '', password: '' } });
+    expect(rzp.fields.apiKey).toMatch(/^rzp_live_/);
+    expect(rzp.fields.secretKey).toHaveLength(24);
+    expect(gemini).toMatchObject({ type: 'api_key', category: 'AI', fields: { username: '' } });
+    expect(site).toMatchObject({ type: 'api_key', fields: { username: '', secretKey: '' } });
+    expect(site.fields.apiKey).toMatch(/^6L/);
+    expect(secret).toMatchObject({ type: 'key', fields: { username: '', apiKey: '' } });
+    expect(secret.fields.secretKey).toMatch(/^6L/);
+    // Ordinary logins are left alone.
+    expect(login).toMatchObject({ type: 'password', fields: { username: 'brand_page', password: 'Croissant!Oven-2291' } });
+  });
+
+  it('never mistakes an email or a short login for a key', async () => {
+    const { fileKeyValues } = await import('../importer');
+    const f = { title: 'API key portal', username: 'ops@agency.test', password: 'x', apiKey: '', secretKey: '' };
+    expect(fileKeyValues(f)).toBe(f);
+    const g = { title: 'Token dashboard', username: 'admin', password: 'x', apiKey: '', secretKey: '' };
+    expect(fileKeyValues(g)).toBe(g);
+  });
+});
+
+describe('folders follow the sheet', () => {
+  const headers = ['Title', 'Username', 'Password'];
+  const build = async (rows: Record<string, string>[], sheets: (string | null)[], ai = {}) => {
+    const { buildImportRecords } = await import('../importer');
+    return buildImportRecords({ rows, headers, mapping: resolveMapping(headers, null), sheets, sheetsAsClients: true, aiServices: ai });
+  };
+
+  it('makes every tab a folder, and sorts items into categories by company', async () => {
+    const r = await build([
+      { Title: 'Instagram', Username: 'brand', Password: 'p1' },
+      { Title: 'razorpay', Username: 'ops@x.test', Password: 'p2' },
+      { Title: 'bill.acme-client.test', Username: 'admin', Password: 'p3' },
+      { Title: 'info@acme-client.test', Username: 'info@acme-client.test', Password: 'p4' },
+      { Title: 'KickBox', Username: 'ops@x.test', Password: 'p5' },
+    ], ['Acme', 'Acme', 'Acme', 'Acme', 'Other Platforms']);
+    expect(r.map((x) => [x.project, x.category])).toEqual([
+      ['Acme', 'Social & ads'],
+      ['Acme', 'Payments'],
+      ['Acme', 'Websites & CMS'],
+      ['Acme', 'Email & SMS'],
+      ['Other Platforms', 'Email & SMS'], // generic tabs are folders too
+    ]);
+  });
+
+  it("uses the sheet's own headings as sub-folders", async () => {
+    const r = await build([
+      { Title: 'Hosting', Username: '', Password: '' },
+      { Title: 'cPanel', Username: 'admin', Password: 'p1' },
+      { Title: 'Client portal', Username: 'admin', Password: 'p2' },
+      { Title: 'Marketing', Username: '', Password: '' },
+      { Title: 'Instagram', Username: 'brand', Password: 'p3' },
+    ], ['Acme', 'Acme', 'Acme', 'Acme', 'Acme']);
+    expect(r.map((x) => [x.fields.title, x.category])).toEqual([
+      ['cPanel', 'Hosting'],
+      ['Client portal', 'Hosting'],
+      ['Instagram', 'Marketing'],
+    ]);
+  });
+
+  it('uses AI for platforms the catalog does not know, and remembers its answer', async () => {
+    const { serviceOf } = await import('../folders');
+    const [jp, typo] = await build([
+      { Title: 'Jpoint', Username: 'ops@x.test', Password: 'p1' },
+      { Title: 'Quirkpanel', Username: 'admin', Password: 'p2' },
+    ], ['Acme', 'Acme'], {
+      Jpoint: { company: 'Jpoint', category: 'Marketing & CRM' },
+      Quirkpanel: { company: 'cPanel', category: 'Other' },
+    });
+    expect(jp.category).toBe('Marketing & CRM');
+    expect(typo.category).toBe('Cloud & hosting'); // the catalog's category for cPanel wins
+    expect(typo.fields.notes).toContain('Service: cPanel');
+    expect(serviceOf(typo.fields)).toBe('cPanel');
+  });
+
+  it('only sends unknown, non-identifying names to AI', async () => {
+    const { buildImportRecords, unknownNames } = await import('../importer');
+    const rows = [
+      { Title: 'Jpoint', Username: 'a', Password: 'p' },
+      { Title: 'Razorpay', Username: 'a', Password: 'p' },
+      { Title: 'bill.acme-client.test', Username: 'a', Password: 'p' },
+      { Title: 'info@acme-client.test', Username: 'a', Password: 'p' },
+    ];
+    const records = buildImportRecords({ rows, headers, mapping: resolveMapping(headers, null), sheets: rows.map(() => null), sheetsAsClients: false });
+    expect(unknownNames(records)).toEqual(['Jpoint']);
   });
 });

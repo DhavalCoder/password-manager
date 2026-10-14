@@ -5,13 +5,13 @@
 import Papa from 'papaparse';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import { getSmartColumnMapping } from './groqService';
+import { AiService, getSmartColumnMapping, sortUnknownNames } from './groqService';
 import { CredentialType, encryptCredentialFields } from './vault';
 import { ensureNamed, loadNamed } from './taxonomy';
 import { isGenericTitle, platformFromTitle, splitTitle, urlFromTitle } from './services';
 import { KeyMatch, belongsInApiKeyField, identifyKey } from './keyFormats';
 import { serviceOf } from './folders';
-import { serviceByName } from './serviceCatalog';
+import { serviceByName, serviceFromText } from './serviceCatalog';
 
 export { platformFromTitle, splitTitle, urlFromTitle };
 
@@ -51,6 +51,8 @@ export interface PreparedImport {
   aiUsed: boolean;
   /** Use worksheet names as clients (multi-sheet workbooks without a client column). */
   sheetsAsClients: boolean;
+  /** AI's company + category for platform names the catalog doesn't know (names only were sent). */
+  aiServices: Record<string, AiService>;
 }
 
 const MAX_ROWS = 5000;
@@ -311,11 +313,34 @@ export async function prepareImport(file: File): Promise<PreparedImport> {
 
   const { rows, mapping, aiUsed } = await mapLayouts(original);
   const headers = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
-  return {
+  const prepared = {
     fileName: file.name, rows, sheets, headers, mapping, aiUsed,
-    // A workbook with one tab per client names its clients by tab.
+    // A workbook with one tab per client: every tab becomes a folder.
     sheetsAsClients: parsed.sheetCount > 1 && !mapping.projectColumn,
+    aiServices: {},
   };
+  // Platforms neither the key formats nor the catalog recognize ("Mailbite.io",
+  // "capnel") are sorted by AI. Only these names leave the device.
+  const unknown = unknownNames(buildImportRecords(prepared));
+  if (unknown.length) {
+    prepared.aiServices = await sortUnknownNames(unknown).catch((err) => {
+      console.warn('AI sorting unavailable', err);
+      return {};
+    });
+  }
+  return prepared;
+}
+
+/** Collection names no catalog company matches, safe to send: no emails, no key-like strings. */
+export function unknownNames(records: { fields: Parameters<typeof serviceOf>[0] }[]) {
+  const names = new Set<string>();
+  for (const r of records) {
+    const name = serviceOf(r.fields);
+    // Domains are the client's own sites; AI can't tell anything from them.
+    if (!name || serviceByName(name) || isDomain(name) || name.length > 60 || /@/.test(name) || identifyKey(name) || (!/\s/.test(name) && name.length >= 20)) continue;
+    names.add(name);
+  }
+  return [...names].slice(0, 200);
 }
 
 const GROUPS: Record<CredentialType, string> = {
@@ -352,27 +377,74 @@ export const typeHintFromKey = (k: KeyMatch) => (belongsInApiKeyField(k) ? 'API 
 
 /** Rows whose title says they hold a key ("Gemini Api Key", "site key") rather than a login password. */
 export function typeHintFromTitle(title: string) {
-  if (/api.?key|site.?key|access.?key|token|\bopenai\b|\bgemini\b/i.test(title)) return 'API Key';
-  if (/secre?a?t.?key|client.?secret|private.?key/i.test(title)) return 'Secret Key';
+  if (/secre?a?t.?key|key.?secre?a?t|client.?secret|private.?key/i.test(title) && !/api.?key|site.?key|key.?id/i.test(title)) return 'Secret Key';
+  if (/api.?key|site.?key|access.?key|key.?id|client.?id|publishable|token|\bopenai\b|\bgemini\b/i.test(title)) return 'API Key';
   return '';
 }
 
+/** A value that can't be a login name: no spaces or "@", long, and recognized or plainly random. */
+const looksLikeKey = (v: string) => !!v && !/[\s@]/.test(v) && (!!identifyKey(v) || v.length >= 20);
+
+/**
+ * Sheets with only Username/Password columns put key pairs there: the key ID
+ * (or site key) under Username and its secret under Password. Moves them into
+ * the API key / secret key fields. Pure, so it also repairs existing items.
+ */
+export function fileKeyValues<T extends { title: string; username: string; password: string; apiKey: string; secretKey: string }>(f: T): T {
+  if (f.apiKey || f.secretKey || !f.username) return f;
+  const hint = typeHintFromTitle(f.title);
+  // A recognized key ("rzp_live_…") always counts; a random-looking value only when the title says it's a key.
+  if (!identifyKey(f.username) && !(hint && looksLikeKey(f.username))) return f;
+  if (f.password) return { ...f, username: '', password: '', apiKey: f.username, secretKey: f.password };
+  return hint === 'Secret Key'
+    ? { ...f, username: '', secretKey: f.username }
+    : { ...f, username: '', apiKey: f.username };
+}
+
+/**
+ * Section headings inside a tab ("Hosting", "Payment gateways"): a row with
+ * only a title, which names no known platform and holds no link, followed by
+ * rows with data. Items under a heading go into a sub-folder of that name.
+ */
+function findSections(rows: ImportRow[], sheets: (string | null)[], title: (row: ImportRow) => string) {
+  const hasData = (row: ImportRow) => Object.values(row).some((v) => v && v !== title(row));
+  const heading = rows.map((row, i) => {
+    const t = title(row).trim();
+    return !!t && !hasData(row) && !/https?:\/\/|\.[a-z]{2,}\b/i.test(t) && !platformFromTitle(t) &&
+      t.length <= 40 && !!rows[i + 1] && sheets[i + 1] === sheets[i] && hasData(rows[i + 1]);
+  });
+  let current = '';
+  const section = rows.map((row, i) => {
+    if (i > 0 && sheets[i] !== sheets[i - 1]) current = '';
+    if (heading[i]) current = title(row).trim();
+    return current;
+  });
+  return { heading, section };
+}
+
+type BuildInput = Pick<PreparedImport, 'rows' | 'mapping' | 'sheets' | 'headers' | 'sheetsAsClients'> & { aiServices?: Record<string, AiService> };
+
 /** Turns prepared rows into vault items (type, client, category, fields). Pure: no network. */
-export function buildImportRecords(prepared: Pick<PreparedImport, 'rows' | 'mapping' | 'sheets' | 'headers' | 'sheetsAsClients'>) {
-  const { rows, mapping, sheets, headers, sheetsAsClients } = prepared;
+export function buildImportRecords(prepared: BuildInput) {
+  const { rows, mapping, headers, sheetsAsClients, aiServices = {} } = prepared;
   const pick = (row: ImportRow, field: MappingField) => (mapping[field] ? row[mapping[field]] ?? '' : '');
   const extras = unmappedHeaders(headers, mapping);
-  const genericTab = (i: number) => !!sheets[i] && isGenericSheet(sheets[i]!);
+  const { heading, section } = findSections(rows, prepared.sheets, (row) => pick(row, 'titleColumn'));
+  const sheets = prepared.sheets.filter((_, i) => !heading[i]);
+  const sections = section.filter((_, i) => !heading[i]);
 
-  const records = rows.map((row, index) => {
-    let password = pick(row, 'passwordColumn');
-    let apiKey = pick(row, 'apiKeyColumn');
-    let secretKey = pick(row, 'secretKeyColumn');
-    const username = pick(row, 'usernameColumn');
+  const records = rows.filter((_, i) => !heading[i]).map((row, index) => {
     const split = splitTitle(pick(row, 'titleColumn'));
+    let { username, password, apiKey, secretKey } = fileKeyValues({
+      title: split.title,
+      username: pick(row, 'usernameColumn'),
+      password: pick(row, 'passwordColumn'),
+      apiKey: pick(row, 'apiKeyColumn'),
+      secretKey: pick(row, 'secretKeyColumn'),
+    });
     // Recognized key formats ("rzp_live_…", "sk_live_…") tell us the service and
     // the kind of key; checked here on the device, never sent anywhere.
-    const detected = identifyKey(password) ?? identifyKey(apiKey) ?? identifyKey(secretKey);
+    const detected = identifyKey(apiKey) ?? identifyKey(secretKey) ?? identifyKey(password);
     const url = pick(row, 'urlColumn') || split.url || urlFromTitle(split.title) || detected?.url || '';
     const notes = [
       pick(row, 'notesColumn'),
@@ -381,17 +453,19 @@ export function buildImportRecords(prepared: Pick<PreparedImport, 'rows' | 'mapp
     ].filter(Boolean).join('\n');
     const hint = pick(row, 'typeColumn') || typeHintFromTitle(split.title) || (detected ? typeHintFromKey(detected) : '');
     const type = classifyRow(hint, { password, apiKey, secretKey, username, notes });
+    // Keep the sheet's own wording ("secreat key") but say whose it is.
     const title = detected && !detected.weak && (!split.title || isGenericTitle(split.title))
-      ? `${detected.service} ${detected.kind}${detected.mode ? ` (${detected.mode})` : ''}`
+      ? (split.title ? `${detected.service} · ${split.title}` : `${detected.service} ${detected.kind}${detected.mode ? ` (${detected.mode})` : ''}`)
       : split.title;
     // Sheets often keep every secret in one "value" column; file it under the right field.
     if (password && type === 'api_key' && !apiKey) { apiKey = password; password = ''; }
     if (password && type === 'key' && !secretKey) { secretKey = password; password = ''; }
     return {
       type,
-      // Tabs name clients ("SourceCatch"), except generic ones ("Other Platforms"), which become categories.
-      category: (pick(row, 'categoryColumn') || (sheetsAsClients && genericTab(index) ? sheets[index]! : '')).slice(0, 80) || GROUPS[type],
-      project: (pick(row, 'projectColumn') || (sheetsAsClients && !genericTab(index) ? sheets[index] ?? '' : '')).slice(0, 80),
+      // The sheet's own category column or heading wins; otherwise filled in below from the company.
+      category: (pick(row, 'categoryColumn') || sections[index]).slice(0, 80),
+      // Every tab is a folder ("SourceCatch", "Other Platforms").
+      project: (pick(row, 'projectColumn') || (sheetsAsClients ? sheets[index] ?? '' : '')).slice(0, 80),
       fields: {
         title: title || hostOf(url) || username || 'Imported Record',
         username, password, apiKey, secretKey, url, notes,
@@ -402,7 +476,34 @@ export function buildImportRecords(prepared: Pick<PreparedImport, 'rows' | 'mapp
   });
 
   inheritCompanyFromRowAbove(records, sheets);
+  for (const r of records) {
+    const company = companyOf(r.fields, aiServices);
+    if (company.ai && normName(company.ai) !== normName(serviceOf(r.fields))) {
+      // Remember what AI recognized ("capnel" is cPanel) so collections use it too.
+      r.fields.notes = [r.fields.notes, `Service: ${company.ai}`].filter(Boolean).join('\n');
+    }
+    r.category ||= company.group || GROUPS[r.type];
+  }
   return records;
+}
+
+const isDomain = (s: string) => /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(s.trim());
+const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** The category ("Payments", "Social & ads") of an item's company: catalog first, then AI. */
+function companyOf(fields: Parameters<typeof serviceOf>[0], ai: Record<string, AiService>) {
+  const name = serviceOf(fields);
+  const known = serviceByName(name);
+  if (known) return { group: known.group === 'Other' ? '' : known.group, ai: '' };
+  // A client's own site or admin panel ("bill.skclouds.com"), or a mailbox ("info@…").
+  if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(splitTitle(fields.title).title)) return { group: 'Email & SMS', ai: '' };
+  if (isDomain(name)) return { group: 'Websites & CMS', ai: '' };
+  const guess = ai[name];
+  if (!guess) return { group: '', ai: '' };
+  // AI's company may be one the catalog knows ("cPanel"): trust the catalog's category.
+  const catalog = serviceByName(guess.company) ?? serviceFromText(guess.company);
+  const group = catalog?.group ?? guess.category;
+  return { group: group === 'Other' ? '' : group, ai: catalog?.name ?? guess.company };
 }
 
 /**

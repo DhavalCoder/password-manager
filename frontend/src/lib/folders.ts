@@ -54,6 +54,9 @@ export function serviceOf(c: Identifiable): string {
     if (!match.weak && !NOT_A_COMPANY.has(match.service)) return match.service;
     weak ??= match;
   }
+  // Set at import when AI recognized the platform ("capnel" is cPanel); editable in Notes.
+  const named = c.notes?.match(/^Service: (.{1,60})$/m)?.[1].trim();
+  if (named) return named;
   const fromTitle = platformFromTitle(splitTitle(c.title).title);
   if (fromTitle) return fromTitle;
   for (const host of hostsIn(`${c.url} ${c.notes ?? ''}`)) {

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { FileSpreadsheet, RotateCcw, ShieldCheck, Sparkles, Upload } from 'lucide-react';
+import { FileSpreadsheet, Folder, RotateCcw, ShieldCheck, Sparkles, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { logActivity } from '../../lib/supabase';
@@ -8,15 +8,11 @@ import {
   MAPPING_LABELS,
   MappingField,
   PreparedImport,
-  classifyRow,
+  buildImportRecords,
   prepareImport,
   runImport,
-  splitTitle,
-  typeHintFromKey,
-  typeHintFromTitle,
   unmappedHeaders,
 } from '../../lib/importer';
-import { identifyKey } from '../../lib/keyFormats';
 import { Modal } from '../Modal';
 import { Badge, Button, Notice, Select } from '../ui';
 
@@ -47,24 +43,22 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
   const setField = (field: MappingField, header: string) =>
     setPrepared((p) => (p ? { ...p, mapping: { ...p.mapping, [field]: header } } : p));
 
-  const typeCounts = useMemo(() => {
-    if (!prepared) return {};
-    const { mapping, rows } = prepared;
-    const pick = (row: Record<string, string>, f: MappingField) => (mapping[f] ? row[mapping[f]] ?? '' : '');
-    const counts: Record<string, number> = {};
-    for (const row of rows) {
-      const detected = identifyKey(pick(row, 'passwordColumn')) ?? identifyKey(pick(row, 'apiKeyColumn')) ?? identifyKey(pick(row, 'secretKeyColumn'));
-      const type = classifyRow(pick(row, 'typeColumn') || typeHintFromTitle(splitTitle(pick(row, 'titleColumn')).title) || (detected ? typeHintFromKey(detected) : ''), {
-        password: pick(row, 'passwordColumn'),
-        apiKey: pick(row, 'apiKeyColumn'),
-        secretKey: pick(row, 'secretKeyColumn'),
-        username: pick(row, 'usernameColumn'),
-        notes: pick(row, 'notesColumn') || pick(row, 'descriptionColumn'),
-      });
-      counts[type] = (counts[type] || 0) + 1;
+  // Exactly what the import will create: types, folders and their categories.
+  const preview = useMemo(() => {
+    if (!prepared) return null;
+    const records = buildImportRecords(prepared);
+    const types: Record<string, number> = {};
+    const folders = new Map<string, Map<string, number>>();
+    for (const r of records) {
+      types[r.type] = (types[r.type] || 0) + 1;
+      const folder = r.project || 'No client';
+      const cats = folders.get(folder) ?? new Map<string, number>();
+      cats.set(r.category, (cats.get(r.category) ?? 0) + 1);
+      folders.set(folder, cats);
     }
-    return counts;
+    return { types, folders: [...folders.entries()] };
   }, [prepared]);
+  const aiSorted = prepared ? Object.keys(prepared.aiServices).length : 0;
 
   const extras = prepared ? unmappedHeaders(prepared.headers, prepared.mapping) : [];
   const sheetNames = prepared ? [...new Set(prepared.sheets.filter((s): s is string => !!s))] : [];
@@ -110,7 +104,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
             <span className="mt-1.5 max-w-md text-sm text-slate-400">CSV, Excel or JSON: Chrome, Bitwarden, LastPass, 1Password, or your own sheet.</span>
             <span className="mt-5 inline-flex items-center gap-2 text-xs text-slate-400">
               <ShieldCheck size={14} className="shrink-0 text-secure-300" aria-hidden="true" />
-              Only column names go to the AI. Every value is encrypted on this device first.
+              AI sees column names and unknown platform names only, never usernames, passwords or keys. Every value is encrypted on this device first.
             </span>
           </button>
           {status && <p className="m-0 mt-4 text-center text-sm text-slate-400" role="status">{status}</p>}
@@ -121,6 +115,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
             <span className="flex min-w-0 max-w-full items-center gap-2 font-medium text-white"><FileSpreadsheet size={16} className="shrink-0 text-slate-400" aria-hidden="true" /><span className="truncate">{prepared.fileName}</span></span>
             <Badge>{prepared.rows.length} records</Badge>
             <Badge tone={prepared.aiUsed ? 'green' : 'neutral'} icon={Sparkles}>{prepared.aiUsed ? 'AI-assisted matching' : 'Matched by column name'}</Badge>
+            {aiSorted > 0 && <Badge tone="green" icon={Sparkles}>AI sorted {aiSorted} unknown platform{aiSorted === 1 ? '' : 's'}</Badge>}
           </div>
 
           <p className="m-0 mb-3 text-sm text-slate-400">Check how your columns were matched. Change anything that looks wrong.</p>
@@ -136,11 +131,29 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-2 mb-6 text-xs">
-            {Object.entries(typeCounts).map(([type, count]) => (
+          <div className="flex flex-wrap gap-2 mb-4 text-xs">
+            {Object.entries(preview?.types ?? {}).map(([type, count]) => (
               <Badge key={type} tone="blue">{count} × {type.replace('_', ' ')}</Badge>
             ))}
           </div>
+
+          {preview && preview.folders.length > 0 && (
+            <div className="mb-5 rounded-xl border border-white/[0.08] bg-ink-950/30 p-3.5">
+              <p className="m-0 mb-2.5 text-sm font-medium text-white">Folders this import creates</p>
+              <ul className="m-0 max-h-56 list-none space-y-2.5 overflow-y-auto p-0 text-xs">
+                {preview.folders.map(([folder, cats]) => (
+                  <li key={folder}>
+                    <span className="flex items-center gap-1.5 text-sm text-slate-200">
+                      <Folder size={14} className="shrink-0 text-secure-300" aria-hidden="true" />{folder}
+                    </span>
+                    <span className="mt-1 block pl-5 text-slate-400">
+                      {[...cats.entries()].sort((a, b) => b[1] - a[1]).map(([c, n]) => `${c} ${n}`).join(' · ')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {sheetNames.length > 0 && (prepared.sheetsAsClients || sheetNames.length > 1) && (
             <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] bg-ink-950/30 p-3.5 text-sm">
@@ -152,7 +165,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
                 onChange={(e) => setPrepared((p) => (p ? { ...p, sheetsAsClients: e.target.checked } : p))}
               />
               <span>
-                <span className="font-medium text-white">Use sheet names as clients</span>
+                <span className="font-medium text-white">Make each sheet a client folder</span>
                 <span className="block text-xs text-slate-400">
                   {prepared.mapping.projectColumn ? 'Off: the Client / project column is used instead.' : sheetNames.join(', ')}
                 </span>

@@ -200,10 +200,14 @@ export default function Dashboard() {
     for (const c of displayed) counts[c.type in counts ? c.type : 'password']++;
     return counts;
   }, [displayed]);
-  const [groupBy, setGroupBy] = useState<'type' | 'service'>(() => {
-    try { return localStorage.getItem('vg-folder-group') === 'service' ? 'service' : 'type'; } catch { return 'type'; }
+  type GroupBy = 'folder' | 'type' | 'service';
+  const [groupBy, setGroupBy] = useState<GroupBy>(() => {
+    try {
+      const saved = localStorage.getItem('vg-folder-group');
+      return saved === 'type' || saved === 'service' ? saved : 'folder';
+    } catch { return 'folder'; }
   });
-  const changeGroupBy = (g: 'type' | 'service') => {
+  const changeGroupBy = (g: GroupBy) => {
     setGroupBy(g);
     try { localStorage.setItem('vg-folder-group', g); } catch { /* private mode */ }
   };
@@ -212,9 +216,30 @@ export default function Dashboard() {
     for (const c of items) counts[c.type in counts ? c.type : 'password']++;
     return counts;
   };
-  // Folder sections: by type (Passwords, API keys…) or by service (Razorpay, AWS…).
-  const sections = useMemo(() => {
+  // Folder sections: like the sheet (a client's categories, each split into
+  // company collections), by type (Passwords, API keys…) or by service (Razorpay, AWS…).
+  const sections = useMemo((): { id: string; label: string; icon: LucideIcon; detail: string; items: Credential[]; collections?: ReturnType<typeof groupByService<Credential>> }[] => {
     if (!inFolder) return [];
+    if (groupBy === 'folder') {
+      const byFolder = new Map<string, Credential[]>();
+      for (const c of displayed) {
+        const name = filterClient
+          ? (c.categoryId ? categoryName.get(c.categoryId) ?? 'Uncategorized' : 'Uncategorized')
+          : (c.clientId ? clientName.get(c.clientId) ?? 'No client' : 'No client');
+        byFolder.set(name, [...(byFolder.get(name) ?? []), c]);
+      }
+      const last = filterClient ? 'Uncategorized' : 'No client';
+      return [...byFolder.entries()]
+        .sort(([a, x], [b, y]) => Number(a === last) - Number(b === last) || y.length - x.length || a.localeCompare(b))
+        .map(([name, items]) => ({
+          id: `folder-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          label: name,
+          icon: (filterClient ? Folder : Briefcase) as LucideIcon,
+          detail: describeCounts(countsOf(items)),
+          items,
+          collections: groupByService(items),
+        }));
+    }
     if (groupBy === 'service') {
       return groupByService(displayed).map((g) => ({
         id: `svc-${g.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
@@ -232,7 +257,21 @@ export default function Dashboard() {
       items: displayed.filter((c) => (c.type in folderCounts ? c.type : 'password') === g.type),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inFolder, groupBy, displayed, folderCounts]);
+  }, [inFolder, groupBy, displayed, folderCounts, filterClient, categoryName, clientName]);
+  const renderFolderCard = (c: Credential, label: string) => (
+    <CredentialCard
+      key={c.id}
+      credential={c}
+      label={label}
+      onEdit={() => setDialog({ kind: 'edit', credential: c })}
+      onShare={() => setDialog({ kind: 'share', credential: c })}
+      onHistory={() => setDialog({ kind: 'history', credential: c })}
+      onToggleFavorite={() => toggleFavorite(c)}
+      onTrash={() => moveToTrash(c)}
+      onRestore={() => restore(c)}
+      onErase={() => setDialog({ kind: 'erase', credential: c })}
+    />
+  );
   const newItemDefaults = {
     clientId: filterClient && filterClient !== NONE ? filterClient : undefined,
     categoryId: filterCategory && filterCategory !== NONE ? filterCategory : undefined,
@@ -423,7 +462,7 @@ export default function Dashboard() {
               ))}
             </nav>
             <div className="flex shrink-0 self-start rounded-xl border border-white/10 bg-ink-950/40 p-1" role="tablist" aria-label="Group items by">
-              {([['type', 'By type'], ['service', 'By service']] as const).map(([g, label]) => (
+              {([['folder', filterClient ? 'By category' : 'By client'], ['type', 'By type'], ['service', 'By service']] as const).map(([g, label]) => (
                 <button key={g} role="tab" aria-selected={groupBy === g} onClick={() => changeGroupBy(g)}
                   className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors duration-150 cursor-pointer ${groupBy === g ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'}`}>
                   {label}
@@ -440,22 +479,26 @@ export default function Dashboard() {
                   <span className="font-mono text-xs font-normal text-slate-400">{sec.items.length}</span>
                   {sec.detail && <span className="w-full pl-[42px] text-xs font-normal text-slate-400 sm:w-auto sm:pl-1">{sec.detail}</span>}
                 </h2>
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                  {sec.items.map((c) => (
-                    <CredentialCard
-                      key={c.id}
-                      credential={c}
-                      label={filterClient ? (c.categoryId ? categoryName.get(c.categoryId) ?? '' : '') : (c.clientId ? clientName.get(c.clientId) ?? '' : '')}
-                      onEdit={() => setDialog({ kind: 'edit', credential: c })}
-                      onShare={() => setDialog({ kind: 'share', credential: c })}
-                      onHistory={() => setDialog({ kind: 'history', credential: c })}
-                      onToggleFavorite={() => toggleFavorite(c)}
-                      onTrash={() => moveToTrash(c)}
-                      onRestore={() => restore(c)}
-                      onErase={() => setDialog({ kind: 'erase', credential: c })}
-                    />
-                  ))}
-                </div>
+                {sec.collections ? (
+                  <div className="space-y-6 border-l border-white/10 pl-4 sm:ml-4">
+                    {sec.collections.map((col) => (
+                      <div key={col.name}>
+                        <h3 className="m-0 mb-3 flex items-center gap-2 text-sm font-medium text-slate-200">
+                          <Boxes size={14} className="text-secure-300" aria-hidden="true" />
+                          {col.name}
+                          <span className="font-mono text-xs font-normal text-slate-400">{col.items.length}</span>
+                        </h3>
+                        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                          {col.items.map((c) => renderFolderCard(c, ''))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                    {sec.items.map((c) => renderFolderCard(c, filterClient ? (c.categoryId ? categoryName.get(c.categoryId) ?? '' : '') : (c.clientId ? clientName.get(c.clientId) ?? '' : '')))}
+                  </div>
+                )}
               </section>
             ))}
           </div>
