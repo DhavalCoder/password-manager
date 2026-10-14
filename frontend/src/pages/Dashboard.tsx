@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Briefcase, Download, FileText, Folder, Key, KeyRound, Plus, Search, Share2, Star, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Briefcase, Download, FileText, Folder, FolderOpen, Key, KeyRound, LockKeyhole, Plus, Search, Share2, Star, Trash2, Upload, type LucideIcon } from 'lucide-react';
 import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { Credential, loadCredentials } from '../lib/vault';
@@ -14,6 +14,8 @@ import { DeleteVaultDialog, ExportDialog } from '../components/vault/VaultDialog
 import { HistoryDialog } from '../components/vault/HistoryDialog';
 import { Button, EmptyState, PageHeader, Skeleton, inputBase } from '../components/ui';
 import { NamedItem, isMissingTable, loadNamed } from '../lib/taxonomy';
+import { NONE, TYPE_GROUPS, describeCounts, emptyCounts } from '../lib/folders';
+import type { CredentialType } from '../lib/vault';
 
 type ViewMode = 'all' | 'favorites' | 'trash';
 type DialogState =
@@ -28,8 +30,13 @@ type DialogState =
   | null;
 
 const ITEMS_PER_PAGE = 12;
-/** URL value for the "no category" filter. */
-const NONE = 'none';
+
+const GROUP_ICONS: Record<CredentialType, LucideIcon> = {
+  password: KeyRound,
+  api_key: Key,
+  key: LockKeyhole,
+  secure_note: FileText,
+};
 
 
 export default function Dashboard() {
@@ -144,6 +151,15 @@ export default function Dashboard() {
     return tiles;
   }, [active, categoryList]);
 
+  // Client folders: every client plus "No client", with active-item counts.
+  const clientTiles = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of active) counts.set(c.clientId ?? NONE, (counts.get(c.clientId ?? NONE) || 0) + 1);
+    const tiles = clientList.map((cl) => ({ id: cl.id, name: cl.name, count: counts.get(cl.id) || 0 }));
+    if (tiles.length && counts.get(NONE)) tiles.push({ id: NONE, name: 'No client', count: counts.get(NONE)! });
+    return tiles;
+  }, [active, clientList]);
+
   const stats = useMemo(() => ({
     total: active.length,
     notes: active.filter((c) => c.type === 'secure_note').length,
@@ -156,7 +172,7 @@ export default function Dashboard() {
       .filter((c) => (viewMode === 'trash' ? !!c.deletedAt : !c.deletedAt))
       .filter((c) => viewMode !== 'favorites' || c.isFavorite)
       .filter((c) => !filterCategory || (c.categoryId ?? NONE) === filterCategory)
-      .filter((c) => !filterClient || c.clientId === filterClient)
+      .filter((c) => !filterClient || (c.clientId ?? NONE) === filterClient)
       .filter((c) => !q || [c.title, c.username, c.url, c.notes, categoryName.get(c.categoryId ?? '') ?? '', clientName.get(c.clientId ?? '') ?? '']
         .some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite) || a.title.localeCompare(b.title));
@@ -173,7 +189,21 @@ export default function Dashboard() {
   };
   const filterTitle = filterCategory
     ? (filterCategory === NONE ? 'Uncategorized' : categoryName.get(filterCategory) ?? 'Category')
-    : filterClient ? clientName.get(filterClient) ?? 'Client' : null;
+    : filterClient ? (filterClient === NONE ? 'No client' : clientName.get(filterClient) ?? 'Client') : null;
+
+  // Folder view: a client or category opened from its folder card. Items are
+  // shown grouped by type instead of one paged grid.
+  const inFolder = !!(filterClient || filterCategory) && viewMode !== 'trash';
+  const folderNotes = filterClient ? clientList.find((c) => c.id === filterClient)?.notes : categoryList.find((c) => c.id === filterCategory)?.notes;
+  const folderCounts = useMemo(() => {
+    const counts = emptyCounts();
+    for (const c of displayed) counts[c.type in counts ? c.type : 'password']++;
+    return counts;
+  }, [displayed]);
+  const newItemDefaults = {
+    clientId: filterClient && filterClient !== NONE ? filterClient : undefined,
+    categoryId: filterCategory && filterCategory !== NONE ? filterCategory : undefined,
+  };
 
   const showOverview = !filterCategory && !filterClient && viewMode === 'all' && !searchQuery;
   const closeDialog = () => setDialog(null);
@@ -181,14 +211,19 @@ export default function Dashboard() {
   return (
     <div className="w-full">
       {filterTitle && (
-        <button onClick={() => openCategory(null)} className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white cursor-pointer">
-          <ArrowLeft size={16} aria-hidden="true" /> All items
-        </button>
+        <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1.5 text-sm text-slate-400">
+          <button onClick={() => navigate(filterClient ? '/clients' : '/categories')} className="group inline-flex items-center gap-1.5 hover:text-white cursor-pointer">
+            <ArrowLeft size={16} aria-hidden="true" data-anim="nudge" /> {filterClient ? 'Clients' : 'Categories'}
+          </button>
+          <span aria-hidden="true">/</span>
+          <span className="truncate text-slate-300">{filterTitle}</span>
+        </nav>
       )}
       <PageHeader
-        eyebrow={filterClient ? 'Client' : filterCategory ? 'Category' : 'Your vault'}
+        eyebrow={filterClient ? 'Client folder' : filterCategory ? 'Category folder' : 'Your vault'}
         title={filterTitle ?? 'All items'}
-        icon={filterClient ? Briefcase : filterCategory ? Folder : undefined}
+        icon={filterClient ? Briefcase : filterCategory ? FolderOpen : undefined}
+        description={inFolder ? (folderNotes || describeCounts(folderCounts)) : undefined}
         actions={
           <>
             <Button icon={Upload} onClick={() => setDialog({ kind: 'import' })}>Import</Button>
@@ -259,6 +294,33 @@ export default function Dashboard() {
             ))}
           </section>
 
+          {clientTiles.length > 0 && (
+            <section className="mb-10">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="m-0 text-sm font-semibold text-slate-300">Clients</h2>
+                <button onClick={() => navigate('/clients')} className="text-xs text-slate-400 hover:text-white cursor-pointer">Manage clients</button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {clientTiles.map(({ id, name, count }) => (
+                  <button
+                    key={id}
+                    onClick={() => { setPage(1); setSearchParams({ client: id }); }}
+                    className="group flex min-h-[112px] flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-ink-750/50 p-4 text-left transition-colors duration-200 hover:border-white/20 hover:bg-ink-750 cursor-pointer"
+                  >
+                    <span className="flex justify-between items-start w-full">
+                      <span className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-secure-400/10 text-secure-300">
+                        <Folder size={18} aria-hidden="true" className="transition-opacity duration-200 group-hover:opacity-0" />
+                        <FolderOpen size={18} aria-hidden="true" className="absolute opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+                      </span>
+                      <span className="text-slate-400 text-xs font-mono">{count} item{count === 1 ? '' : 's'}</span>
+                    </span>
+                    <span className="text-base font-semibold text-white [overflow-wrap:anywhere]">{name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {categoryTiles.length > 0 && (
             <section className="mb-10">
               <h2 className="m-0 mb-3 text-sm font-semibold text-slate-300">Categories</h2>
@@ -315,6 +377,51 @@ export default function Dashboard() {
             </div>
           )}
         />
+      ) : inFolder ? (
+        <>
+          <nav aria-label="Item types in this folder" className="mb-8 flex flex-wrap gap-2">
+            {TYPE_GROUPS.filter((g) => folderCounts[g.type]).map((g) => {
+              const Icon = GROUP_ICONS[g.type];
+              return (
+                <a key={g.type} href={`#group-${g.type}`} className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3.5 text-sm text-slate-200 no-underline hover:border-white/20 hover:bg-white/[0.06]">
+                  <Icon size={14} className="text-secure-300" aria-hidden="true" data-anim="pop" />
+                  {g.label}
+                  <span className="font-mono text-xs text-slate-400">{folderCounts[g.type]}</span>
+                </a>
+              );
+            })}
+          </nav>
+          <div className="space-y-12">
+            {TYPE_GROUPS.filter((g) => folderCounts[g.type]).map((g) => {
+              const Icon = GROUP_ICONS[g.type];
+              return (
+                <section key={g.type} id={`group-${g.type}`} aria-labelledby={`group-${g.type}-title`} className="scroll-mt-24">
+                  <h2 id={`group-${g.type}-title`} className="m-0 mb-4 flex items-center gap-2.5 text-base font-semibold text-white">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-secure-400/10 text-secure-300"><Icon size={16} aria-hidden="true" /></span>
+                    {g.label}
+                    <span className="font-mono text-xs font-normal text-slate-400">{folderCounts[g.type]}</span>
+                  </h2>
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                    {displayed.filter((c) => (c.type in folderCounts ? c.type : 'password') === g.type).map((c) => (
+                      <CredentialCard
+                        key={c.id}
+                        credential={c}
+                        label={filterClient ? (c.categoryId ? categoryName.get(c.categoryId) ?? '' : '') : (c.clientId ? clientName.get(c.clientId) ?? '' : '')}
+                        onEdit={() => setDialog({ kind: 'edit', credential: c })}
+                        onShare={() => setDialog({ kind: 'share', credential: c })}
+                        onHistory={() => setDialog({ kind: 'history', credential: c })}
+                        onToggleFavorite={() => toggleFavorite(c)}
+                        onTrash={() => moveToTrash(c)}
+                        onRestore={() => restore(c)}
+                        onErase={() => setDialog({ kind: 'erase', credential: c })}
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {paged.map((c) => (
@@ -334,7 +441,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {totalPages > 1 && (
+      {!inFolder && totalPages > 1 && (
         <nav className="mt-10 pt-6 border-t border-white/10 flex items-center justify-center gap-6" aria-label="Pagination">
           <Button size="sm" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1}>Previous</Button>
           <span className="text-sm text-slate-400 tabular-nums">Page {currentPage} of {totalPages}</span>
@@ -354,6 +461,7 @@ export default function Dashboard() {
             credential={dialog.kind === 'edit' ? dialog.credential : null}
             categories={categoryList}
             clients={clientList}
+            defaults={dialog.kind === 'add' ? newItemDefaults : undefined}
             onSuccess={() => { closeDialog(); reload(); toast.success('Saved'); }}
           />
         </Modal>

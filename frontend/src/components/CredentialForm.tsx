@@ -21,6 +21,8 @@ interface CredentialFormProps {
   clients?: NamedItem[];
   /** Save into a team vault with that team's key (no personal category/client). */
   team?: { id: string; key: CryptoKey };
+  /** Preselected client / category for a new item (e.g. "New item" inside a folder). */
+  defaults?: { categoryId?: string; clientId?: string };
   onSuccess: () => void;
 }
 
@@ -76,12 +78,12 @@ function SecretInput({ id, value, onChange, placeholder }: { id: string; value: 
   );
 }
 
-export function CredentialForm({ credential, categories = [], clients = [], team, onSuccess }: CredentialFormProps) {
+export function CredentialForm({ credential, categories = [], clients = [], team, defaults, onSuccess }: CredentialFormProps) {
   const { user, vaultKey: personalKey } = useAuth();
   const vaultKey = team ? team.key : personalKey;
   const [type, setType] = useState<CredentialType>(credential?.type ?? 'password');
-  const [categoryId, setCategoryId] = useState(credential?.categoryId ?? '');
-  const [clientId, setClientId] = useState(credential?.clientId ?? '');
+  const [categoryId, setCategoryId] = useState(credential ? credential.categoryId ?? '' : defaults?.categoryId ?? '');
+  const [clientId, setClientId] = useState(credential ? credential.clientId ?? '' : defaults?.clientId ?? '');
   const [newCategory, setNewCategory] = useState('');
   const [newClient, setNewClient] = useState('');
   const [fields, setFields] = useState<CredentialFields>({
