@@ -36,6 +36,7 @@ serve(async (req) => {
          ${team ? `<p>Once your vault is set up, ${inviter} can add you to the team, and its items will appear under <em>Teams</em>.</p>` : ""}`,
         { label: "Create your account", href: link },
       ),
+      invite.inviter_email, // replies go to the person who invited
     );
 
     if (!result.ok) {

@@ -63,6 +63,7 @@ serve(async (req) => {
         { label: "Open my Inbox", href: `${appUrl()}/inbox` },
         `${senderEmail} shared ${what} with you. Open your VaultGuru Inbox.`,
       ),
+      user?.email, // replies go to the person who shared
     );
     if (!result.ok) return json({ sent: false, reason: result.reason, detail: result.detail }, 502);
     return json({ sent: true, count: fresh });
