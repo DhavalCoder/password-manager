@@ -424,3 +424,6 @@ verify_jwt = false
 
 [functions.ai-map-columns]
 verify_jwt = false
+
+[functions.email-connect]
+verify_jwt = false

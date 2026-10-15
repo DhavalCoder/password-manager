@@ -16,7 +16,7 @@ serve(async (req) => {
     const inviteId = payload?.inviteId;
     if (typeof inviteId !== "string" || !inviteId) return json({ error: "Missing inviteId" }, 400);
 
-    if (!emailConfigured()) return json({ sent: false, reason: "not_configured" }, 503);
+    if (!(await emailConfigured(caller.userId))) return json({ sent: false, reason: "not_configured" }, 503);
 
     const { data, error } = await caller.client.rpc("prepare_invite_email", { p_invite_id: inviteId });
     if (error) return json({ error: "Could not prepare invite" }, 400);
@@ -36,6 +36,7 @@ serve(async (req) => {
          ${team ? `<p>Once your vault is set up, ${inviter} can add you to the team, and its items will appear under <em>Teams</em>.</p>` : ""}`,
         { label: "Create your account", href: link },
       ),
+      caller.userId,
     );
 
     if (!result.ok) {

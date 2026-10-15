@@ -3,7 +3,8 @@ import { supabase, logActivity } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { changeMasterPassword, WrongMasterPasswordError } from '../lib/vault';
 import { passwordScore } from '../lib/strength';
-import { Shield, Key, CheckCircle, Smartphone, MessageSquare, Settings as SettingsIcon } from 'lucide-react';
+import { Shield, Key, CheckCircle, Smartphone, MessageSquare, Mail, Settings as SettingsIcon } from 'lucide-react';
+import { EmailSenderSettings } from '../components/EmailSenderSettings';
 import { Button, Card, Field, PageHeader, PasswordInput, Select, TextArea, TextInput } from '../components/ui';
 import toast from 'react-hot-toast';
 
@@ -127,7 +128,7 @@ export default function Settings() {
 
   return (
     <div>
-      <PageHeader eyebrow="Account" title="Settings" icon={SettingsIcon} description="Your master password, two-factor sign-in, and support." />
+      <PageHeader eyebrow="Account" title="Settings" icon={SettingsIcon} description="Your master password, two-factor sign-in, email sending, and support." />
 
       <div className="space-y-6">
         <Section icon={Key} title="Change master password" description="Re-wraps your vault key with the new password. Your items don't need to be re-encrypted.">
@@ -177,6 +178,12 @@ export default function Settings() {
             </div>
           )}
         </Section>
+
+        <div id="email" className="scroll-mt-24">
+          <Section icon={Mail} title="Email sending" description="Send share and invite emails from your own Gmail or Outlook address.">
+            <EmailSenderSettings />
+          </Section>
+        </div>
 
         <Section icon={MessageSquare} title="Support & feedback" description="Report a bug or request a feature.">
           <SupportForm />

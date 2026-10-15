@@ -180,4 +180,18 @@ await remove(A, B);
 assert.equal((await db.query(`SELECT 1 FROM org_members WHERE org_id = $1 AND user_id = $2`, [org, B])).rows.length, 0);
 ok('superadmin removes a member');
 
+console.log('Email senders');
+await db.query(`INSERT INTO email_senders (org_id, provider, email, encrypted_refresh_token) VALUES ($1, 'google', 'team@x.test', 'enc:secret')`, [org]);
+assert.equal((await as(A, `SELECT * FROM email_senders`)).rows.length, 0); ok('clients cannot read stored tokens, even superadmins');
+await rejects(as(A, `INSERT INTO email_senders (user_id, provider, email, encrypted_refresh_token) VALUES ($1, 'google', 'x', 'y')`, [A]), 'clients cannot write senders');
+let sender = (await as(A, `SELECT public.get_email_sender() AS s`)).rows[0].s;
+assert.deepEqual([sender.scope, sender.can_manage, sender.provider, sender.email], ['organization', true, 'google', 'team@x.test']);
+assert.equal('encrypted_refresh_token' in sender, false); ok('superadmin sees the org sender (no token) and can manage it');
+await db.query(`INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'user')`, [org, C]);
+sender = (await as(C, `SELECT public.get_email_sender() AS s`)).rows[0].s;
+assert.deepEqual([sender.email, sender.can_manage], ['team@x.test', false]); ok('a plain member sees it but cannot manage it');
+sender = (await as(B, `SELECT public.get_email_sender() AS s`)).rows[0].s;
+assert.deepEqual([sender.scope, sender.can_manage, sender.email], ['personal', true, null]); ok('a user without an organization manages their own sender');
+await rejects(db.query(`INSERT INTO email_senders (org_id, user_id, provider, email, encrypted_refresh_token) VALUES ($1, $2, 'google', 'x', 'y')`, [org, B]), 'a sender belongs to an org OR a person, not both');
+
 console.log('\nAll database checks passed.');
