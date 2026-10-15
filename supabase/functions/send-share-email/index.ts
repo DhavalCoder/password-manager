@@ -22,7 +22,7 @@ serve(async (req) => {
     }
     const shareIds = [...new Set(ids as string[])];
 
-    if (!(await emailConfigured(caller.userId))) return json({ sent: false, reason: "not_configured" }, 503);
+    if (!emailConfigured()) return json({ sent: false, reason: "not_configured" }, 503);
 
     // The caller may notify only shares they created, all for one recipient.
     const { data: shares, error: shareError } = await caller.client
@@ -63,7 +63,6 @@ serve(async (req) => {
         { label: "Open my Inbox", href: `${appUrl()}/inbox` },
         `${senderEmail} shared ${what} with you. Open your VaultGuru Inbox.`,
       ),
-      caller.userId,
     );
     if (!result.ok) return json({ sent: false, reason: result.reason, detail: result.detail }, 502);
     return json({ sent: true, count: fresh });

@@ -1,20 +1,20 @@
 // Shared helpers for VaultGuru Edge Functions that send email.
 //
-// Where emails come from, first match wins:
+// Three providers; the first one configured wins (supabase secrets set ...):
 //
-// 0. The mailbox connected in Settings ("Connect Google / Connect Microsoft"),
-//    for the sender's organization or for them personally. See mailbox.ts.
+// 1. MailerSend (https://www.mailersend.com):
+//      MAILERSEND_API_KEY   API token with "Email: full access"
+//      MAILERSEND_FROM      sender on a domain verified in MailerSend, e.g. no-reply@yourdomain.com
+//      MAILERSEND_FROM_NAME optional display name (default "VaultGuru")
 //
-// Platform fallbacks (supabase secrets set ...):
-//
-// 1. Microsoft 365 mailbox via Microsoft Graph (sends as your own address,
+// 2. Microsoft 365 mailbox via Microsoft Graph (sends as your own address,
 //    copies land in its Sent Items). Needs an Entra ID app registration with
 //    the Mail.Send *application* permission (admin-consented):
 //      MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET
 //      MS_SENDER       mailbox to send as, e.g. info@yourdomain.com
 //    (SMTP can't be used: Edge Functions block outbound port 587.)
 //
-// 2. Resend:
+// 3. Resend:
 //      RESEND_API_KEY
 //      EMAIL_FROM      e.g. "VaultGuru <no-reply@yourdomain.com>" (domain verified in Resend).
 //                      Defaults to Resend's test sender, which can ONLY deliver to the
@@ -23,7 +23,6 @@
 // APP_URL  public site, used for links (default https://valutguru.web.app)
 
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
-import { senderFor, sendFromMailbox } from "./mailbox.ts";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -85,28 +84,49 @@ export const layout = (heading: string, bodyHtml: string, cta?: { label: string;
 
 export type SendResult = { ok: true; id: string } | { ok: false; reason: "not_configured" | "provider_error"; detail?: string };
 
-const platformConfigured = () => !!(Deno.env.get("MS_CLIENT_SECRET") || Deno.env.get("RESEND_API_KEY"));
+/** True when any email provider is set up. */
+export const emailConfigured = () =>
+  !!(Deno.env.get("MAILERSEND_API_KEY") || Deno.env.get("MS_CLIENT_SECRET") || Deno.env.get("RESEND_API_KEY"));
 
-/** True when this person's emails can go out: a connected mailbox or a platform provider. */
-export async function emailConfigured(fromUserId?: string) {
-  if (platformConfigured()) return true;
-  return !!(fromUserId && await senderFor(fromUserId).catch(() => null));
-}
-
-/** Sends from the connected mailbox of fromUserId's organization (or their own), else a platform provider. */
-export async function sendEmail(to: string, subject: string, html: string, fromUserId?: string): Promise<SendResult> {
-  const mailbox = fromUserId ? await senderFor(fromUserId).catch(() => null) : null;
-  if (mailbox) {
-    try {
-      return { ok: true, id: await sendFromMailbox(mailbox, to, subject, html) };
-    } catch (err) {
-      console.error("Connected mailbox send failed", (err as Error).message);
-      if (!platformConfigured()) return { ok: false, reason: "provider_error", detail: (err as Error).message };
-    }
-  }
+export async function sendEmail(to: string, subject: string, html: string): Promise<SendResult> {
+  if (Deno.env.get("MAILERSEND_API_KEY")) return sendViaMailerSend(to, subject, html);
   if (Deno.env.get("MS_CLIENT_SECRET")) return sendViaGraph(to, subject, html);
   if (Deno.env.get("RESEND_API_KEY")) return sendViaResend(to, subject, html);
   return { ok: false, reason: "not_configured" };
+}
+
+// --- MailerSend ----------------------------------------------------------------
+
+async function sendViaMailerSend(to: string, subject: string, html: string): Promise<SendResult> {
+  const from = Deno.env.get("MAILERSEND_FROM");
+  if (!from) return { ok: false, reason: "not_configured" };
+  try {
+    const res = await fetch("https://api.mailersend.com/v1/email", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        Authorization: `Bearer ${Deno.env.get("MAILERSEND_API_KEY")}`,
+      },
+      body: JSON.stringify({
+        from: { email: from, name: Deno.env.get("MAILERSEND_FROM_NAME") ?? "VaultGuru" },
+        to: [{ email: to }],
+        subject,
+        html,
+        text: html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+      }),
+    });
+    // 202 Accepted: queued for delivery.
+    if (res.status !== 202) {
+      const data = await res.json().catch(() => ({}));
+      console.error("MailerSend error", res.status, data);
+      return { ok: false, reason: "provider_error", detail: typeof data?.message === "string" ? data.message : `HTTP ${res.status}` };
+    }
+    return { ok: true, id: res.headers.get("x-message-id") ?? `mailersend:${crypto.randomUUID()}` };
+  } catch (err) {
+    console.error("MailerSend failed", err);
+    return { ok: false, reason: "provider_error", detail: (err as Error).message };
+  }
 }
 
 // --- Microsoft Graph (Microsoft 365 mailbox) ---------------------------------
