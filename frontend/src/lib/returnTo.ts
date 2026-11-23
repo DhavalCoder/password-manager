@@ -6,7 +6,7 @@ const KEY = 'vg-return-to';
 const safe = (path: string | null) => (path && /^\/(?!\/)[\w\-/?=&.%]*$/.test(path) ? path : null);
 
 export function rememberReturnTo(path: string) {
-  if (!safe(path) || path === '/' || path.startsWith('/login') || path.startsWith('/signup')) return;
+  if (!safe(path) || path === '/' || path.startsWith('/?') || path.startsWith('/login') || path.startsWith('/signup')) return;
   try { sessionStorage.setItem(KEY, path); } catch { /* private mode */ }
 }
 

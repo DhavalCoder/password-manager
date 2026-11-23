@@ -40,6 +40,8 @@ if (isLandingPath && !hasSession && !isOAuthCallback) {
   if (window.location.pathname === '/welcome') window.history.replaceState(null, '', '/');
   import('./landing/entry-client').then(({ mountLanding }) => { mountLanding(root); loaded(); }, loadFailed);
 } else {
+  // Ensure the app class is present so prerendered CSS hides the landing markup
+  document.documentElement.classList.add('vg-app');
   // Drop any prerendered landing markup (and the intro loader) before the app takes over.
   root.replaceChildren();
   document.getElementById('vg-loader')?.remove();

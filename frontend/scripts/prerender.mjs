@@ -57,7 +57,7 @@ const head = [
   `<link rel="modulepreload" href="/${landing.file}" />`,
   // Signed-in users and app routes must not see a flash of the landing page.
   `<style>.vg-app #root>[data-prerendered]{display:none}</style>`,
-  `<script>try{if(location.pathname!=="/"||Object.keys(localStorage).some(function(k){return k.indexOf("sb-")===0&&/-auth-token$/.test(k)}))document.documentElement.classList.add("vg-app")}catch(e){}</script>`,
+  `<script>try{var l=location;if(l.pathname!=="/"||l.search.indexOf("code=")!==-1||l.hash.indexOf("access_token=")!==-1||Object.keys(localStorage).some(function(k){return k.indexOf("sb-")===0&&/-auth-token$/.test(k)}))document.documentElement.classList.add("vg-app")}catch(e){}</script>`,
   // Intro loader (scripts/loader.mjs): inline so it paints with the first frame.
   loaderStyle,
   loaderGate,
