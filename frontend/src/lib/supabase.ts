@@ -24,3 +24,9 @@ export async function logActivity(action: string, entity_type: string, entity_id
     console.error("Failed to log activity:", err);
   }
 }
+
+export async function sendPasswordResetEmail(email: string) {
+  return supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+}

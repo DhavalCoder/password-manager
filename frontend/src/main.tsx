@@ -3,6 +3,10 @@
 
 const root = document.getElementById('root')!;
 const isLandingPath = window.location.pathname === '/' || window.location.pathname === '/welcome';
+const isOAuthCallback =
+  window.location.hash.includes('access_token=') ||
+  window.location.hash.includes('error=') ||
+  window.location.search.includes('code=');
 const hasSession = (() => {
   try {
     return Object.keys(localStorage).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
@@ -32,7 +36,7 @@ function loadFailed(error: unknown) {
 window.addEventListener('vite:preloadError', (event) => { event.preventDefault(); loadFailed((event as Event & { payload?: unknown }).payload); });
 const loaded = () => { try { sessionStorage.removeItem(RETRY_KEY); } catch { /* ignore */ } };
 
-if (isLandingPath && !hasSession) {
+if (isLandingPath && !hasSession && !isOAuthCallback) {
   if (window.location.pathname === '/welcome') window.history.replaceState(null, '', '/');
   import('./landing/entry-client').then(({ mountLanding }) => { mountLanding(root); loaded(); }, loadFailed);
 } else {

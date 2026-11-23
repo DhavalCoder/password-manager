@@ -31,6 +31,10 @@ const shareForm = await readFile(
   path.join(frontendDir, 'src', 'components', 'ShareCredentialForm.tsx'),
   'utf8',
 );
+const sharingLib = await readFile(
+  path.join(frontendDir, 'src', 'lib', 'sharing.ts'),
+  'utf8',
+);
 const dashboard = await readFile(
   path.join(frontendDir, 'src', 'pages', 'Dashboard.tsx'),
   'utf8',
@@ -136,7 +140,7 @@ assert.match(
   'Credential sharing must validate ownership in a database function.',
 );
 assert.match(
-  shareForm,
+  sharingLib,
   /supabase\.rpc\('create_credential_share'/,
   'The frontend must create credential shares through the ownership-validating function.',
 );
@@ -207,7 +211,7 @@ assert.match(
 );
 assert.match(
   shareEmailFunction,
-  /const \{ shareId \} = payload/,
+  /payload\.(?:shareIds|shareId)/,
   'Share email notifications must be driven by a share identifier.',
 );
 assert.match(
