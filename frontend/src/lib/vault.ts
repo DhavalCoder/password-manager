@@ -320,7 +320,7 @@ export async function loadCredentials(
 }
 
 /** The JSON payload format used for one-off shares (must stay stable for recipients). */
-export const toSharePayload = (c: CredentialFields) => ({
+export const toSharePayload = (c: CredentialFields, extra?: { folderName?: string }) => ({
   title: c.title,
   username: c.username,
   password: c.password,
@@ -330,4 +330,5 @@ export const toSharePayload = (c: CredentialFields) => ({
   url: c.url,
   notes: c.notes,
   totp_secret: c.totpSecret,
+  ...(extra?.folderName ? { folder_name: extra.folderName } : {}),
 });

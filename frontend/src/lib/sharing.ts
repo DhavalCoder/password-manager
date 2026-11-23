@@ -19,9 +19,9 @@ export async function findRecipient(email: string, ownEmail?: string | null): Pr
 }
 
 /** Encrypts one item for the recipient and creates the share. Returns the share id. */
-export async function shareCredential(credential: Credential, recipient: Recipient): Promise<string> {
+export async function shareCredential(credential: Credential, recipient: Recipient, extra?: { folderName?: string }): Promise<string> {
   const itemKey = await generateVaultKey();
-  const encryptedData = await encryptItemData(JSON.stringify(toSharePayload(credential)), itemKey);
+  const encryptedData = await encryptItemData(JSON.stringify(toSharePayload(credential, extra)), itemKey);
   const raw = await crypto.subtle.exportKey('raw', itemKey);
   const wrappedItemKey = await encryptWithPublicKey(recipient.publicKey, btoa(String.fromCharCode(...new Uint8Array(raw))));
   const { data: shareId, error } = await supabase.rpc('create_credential_share', {

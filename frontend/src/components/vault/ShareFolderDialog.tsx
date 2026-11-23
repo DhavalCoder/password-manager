@@ -31,7 +31,7 @@ export function ShareFolderDialog({ folderName, items, onClose }: { folderName: 
       let failed = 0;
       for (const [i, c] of shareable.entries()) {
         setProgress(`Encrypting and sharing ${i + 1} of ${shareable.length}...`);
-        try { shareIds.push(await shareCredential(c, recipient)); } catch (err) { console.error('Share failed', err); failed++; }
+        try { shareIds.push(await shareCredential(c, recipient, { folderName })); } catch (err) { console.error('Share failed', err); failed++; }
       }
       if (!shareIds.length) throw new Error('Nothing could be shared. Check your connection and try again.');
       setProgress('Sending email...');
