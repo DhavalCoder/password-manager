@@ -1,1 +1,11 @@
 /film/
+
+# Build and hosting caches
+.firebase/
+frontend/.firebase/
+
+# Scratch and visual design archives
+VaultGuru_*_Archive*
+design-template/
+stitch_temp/
+
